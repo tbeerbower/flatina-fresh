@@ -1,6 +1,7 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import { api, errorMessage } from '../api'
+import Spinner from './Spinner.vue'
 
 /** Edits the saved product for one ingredient. `product` is the saved one, if any; `ingredientName` names a new one. */
 const props = defineProps({
@@ -102,7 +103,7 @@ async function remove() {
     <label class="check"><input v-model="form.staple" type="checkbox" /> I always have this at home (leave it off the order)</label>
     <p v-if="error" class="error">{{ error }}</p>
     <div class="actions">
-      <button class="primary small" type="submit" :disabled="busy">Save product</button>
+      <button class="primary small" type="submit" :disabled="busy" :aria-busy="busy"><Spinner v-if="busy" />Save product</button>
       <button class="small" type="button" :disabled="busy" @click="emit('cancel')">Cancel</button>
       <button v-if="p" class="small danger" type="button" :disabled="busy" @click="remove">Forget product</button>
     </div>

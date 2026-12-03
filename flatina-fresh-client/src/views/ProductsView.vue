@@ -3,8 +3,10 @@ import { computed, onMounted, ref } from 'vue'
 import { api, errorMessage } from '../api'
 import { isLink, packageText } from '../orderList'
 import ProductEditor from '../components/ProductEditor.vue'
+import LoadingState from '../components/LoadingState.vue'
 
 const products = ref([])
+const loading = ref(true)
 const error = ref('')
 const editing = ref(null)
 const filter = ref('')
@@ -24,6 +26,8 @@ async function load() {
     error.value = ''
   } catch (e) {
     error.value = errorMessage(e)
+  } finally {
+    loading.value = false
   }
 }
 
@@ -48,7 +52,8 @@ onMounted(load)
     <ProductEditor @saved="load" @cancel="editing = null" />
   </div>
 
-  <div v-if="!products.length && editing !== 'new'" class="card muted">
+  <LoadingState v-if="loading && !products.length" text="Loading your products…" />
+  <div v-else-if="!products.length && editing !== 'new'" class="card muted">
     No products yet. On the shopping list, choose <strong>Set product</strong> next to an ingredient to save the brand
     and size you buy.
   </div>

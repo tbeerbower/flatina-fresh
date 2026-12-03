@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage } from '../api'
 import { addDays, formatRange, isIsoDate, isPastWeek, weekLabel, weekStart } from '../dates'
 import AuthImage from '../components/AuthImage.vue'
+import LoadingState from '../components/LoadingState.vue'
 
 /**
  * A carousel of week cards. The centered week is the selected one and shows larger; scroll, swipe, use the
@@ -110,7 +111,8 @@ onBeforeUnmount(() => {
   </div>
   <p v-if="error" class="error">{{ error }}</p>
 
-  <div class="carousel">
+  <LoadingState v-if="!weeks.length && !error" text="Loading your weeks…" />
+  <div v-else class="carousel">
     <button class="carousel-nav prev" aria-label="Previous week" :disabled="selectedIndex <= 0" @click="step(-1)">‹</button>
     <div ref="track" class="carousel-track" @scroll.passive="onScroll">
       <article

@@ -3,6 +3,8 @@ import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { login, errorMessage } from '../api'
 import pancakePals from '../assets/pancake-pals.webp'
+import Spinner from '../components/Spinner.vue'
+import WakingNotice from '../components/WakingNotice.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -42,7 +44,10 @@ async function submit() {
         <input id="p" v-model="password" type="password" autocomplete="current-password" required />
       </div>
       <p v-if="error" class="error">{{ error }}</p>
-      <button class="primary" type="submit" :disabled="busy" style="width: 100%">Sign in</button>
+      <button class="primary" type="submit" :disabled="busy" :aria-busy="busy" style="width: 100%">
+        <Spinner v-if="busy" />{{ busy ? 'Signing in…' : 'Sign in' }}
+      </button>
+      <WakingNotice inline />
     </form>
   </div>
 </template>

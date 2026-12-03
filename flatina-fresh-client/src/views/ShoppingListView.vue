@@ -5,6 +5,7 @@ import { api, errorMessage } from '../api'
 import { addDays, formatDay, formatRange, toIso, weekStart } from '../dates'
 import { amountText, buyText, isLink, orderText, packageText, productName } from '../orderList'
 import ProductEditor from '../components/ProductEditor.vue'
+import LoadingState from '../components/LoadingState.vue'
 import { copyText } from '../clipboard'
 
 const route = useRoute()
@@ -58,16 +59,21 @@ const groups = computed(() => {
 
 const toBuy = computed(() => (list.value ? list.value.items.filter((i) => !have(i)) : []))
 
+const loading = ref(false)
+
 async function load() {
   loadChecked()
   editing.value = null
   copied.value = ''
+  loading.value = true
   try {
     const { data } = await api.get('/api/shopping-list', { params: { start: start.value, end: end.value } })
     list.value = data
     error.value = ''
   } catch (e) {
     error.value = errorMessage(e)
+  } finally {
+    loading.value = false
   }
 }
 
@@ -136,7 +142,8 @@ onMounted(load)
   </div>
   <p v-if="error" class="error">{{ error }}</p>
 
-  <template v-if="list">
+  <LoadingState v-if="loading" text="Adding up this week's groceries…" />
+  <template v-else-if="list">
     <div v-if="!list.meals.length" class="card muted">
       Nothing planned this week. <router-link :to="{ path: '/plan', query: { week: start } }">Plan some meals</router-link> first.
     </div>
