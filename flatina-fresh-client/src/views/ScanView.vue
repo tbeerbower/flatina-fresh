@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, errorMessage } from '../api'
+import Spinner from '../components/Spinner.vue'
 
 const router = useRouter()
 const front = ref(null)
@@ -50,6 +51,6 @@ async function scan() {
     </div>
     <p class="muted small">Tip: make sure the whole card is in the scan. Edges that are cut off can't be read.</p>
     <p v-if="error" class="error">{{ error }}</p>
-    <button class="primary" :disabled="busy" @click="scan">{{ busy ? 'Reading card… (up to a minute)' : 'Scan card' }}</button>
+    <button class="primary" :disabled="busy" :aria-busy="busy" @click="scan"><Spinner v-if="busy" />{{ busy ? 'Reading card… (up to a minute)' : 'Scan card' }}</button>
   </div>
 </template>

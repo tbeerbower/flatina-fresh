@@ -4,6 +4,8 @@ import { useRouter } from 'vue-router'
 import { api, errorMessage } from '../api'
 import { addDays, formatDay, formatRange, isPastWeek, weekLabel, weekStart } from '../dates'
 import RecipeBrowser from '../components/RecipeBrowser.vue'
+import LoadingState from '../components/LoadingState.vue'
+import Spinner from '../components/Spinner.vue'
 import RecipeCard from '../components/RecipeCard.vue'
 
 /** Pick recipes for a week. Every meal is planned on the week's Monday for now. */
@@ -74,7 +76,8 @@ async function toggle(recipe) {
     </div>
   </div>
   <p v-if="error" class="error">{{ error }}</p>
-  <p v-if="!loading && !recipes.length" class="notice">
+  <LoadingState v-if="loading" text="Loading recipes…" />
+  <p v-else-if="!recipes.length" class="notice">
     You don't have any recipes yet. <router-link to="/recipes">Add some</router-link> to start planning.
   </p>
   <RecipeBrowser v-else v-slot="{ recipe }" :recipes="recipes">
@@ -85,9 +88,9 @@ async function toggle(recipe) {
       </span>
       <button
         class="small" :class="entryByRecipe.has(recipe.id) ? 'added' : 'primary'"
-        :disabled="busy.has(recipe.id)" @click="toggle(recipe)"
+        :disabled="busy.has(recipe.id)" :aria-busy="busy.has(recipe.id)" @click="toggle(recipe)"
       >
-        {{ entryByRecipe.has(recipe.id) ? '✓ Added' : '+ Add' }}
+        <Spinner v-if="busy.has(recipe.id)" />{{ entryByRecipe.has(recipe.id) ? '✓ Added' : '+ Add' }}
       </button>
     </RecipeCard>
   </RecipeBrowser>

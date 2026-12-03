@@ -326,3 +326,48 @@ th { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-s
   .page.with-tabs { padding-bottom: 0; }
   .page { padding: 0; }
 }
+
+/* ---------- Loading ---------- */
+/* Spinner: a ring in the current text color, so it works on pink and white buttons alike */
+.spinner {
+  display: inline-block; width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; margin-right: 0.45em;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.7s linear infinite;
+}
+.spinner.large { width: 2rem; height: 2rem; border-width: 3px; margin: 0; color: var(--pink); }
+@keyframes spin { to { transform: rotate(360deg); } }
+button:disabled[aria-busy='true'] { opacity: 0.8; }
+
+/* Stands in for a page while it loads */
+.loading-state { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; padding: 3rem 1rem; color: var(--muted); text-align: center; }
+
+/* Thin bar across the top while any API call is in flight; it waits a moment so quick calls don't flash */
+.loading-bar {
+  position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 40; overflow: hidden; pointer-events: none;
+  background: var(--pink-light); opacity: 0; animation: fade-in 0.2s ease 0.3s forwards;
+}
+.loading-bar::before {
+  content: ''; position: absolute; top: 0; bottom: 0; width: 40%; border-radius: 3px;
+  background: linear-gradient(90deg, var(--pink), var(--accent)); animation: loading-slide 1.2s ease-in-out infinite;
+}
+@keyframes loading-slide { from { left: -40%; } to { left: 100%; } }
+@keyframes fade-in { to { opacity: 1; } }
+
+/* "Waking up the server" note: floats at the top of the page, or sits inside a card with .inline */
+.waking {
+  position: fixed; top: 4.5rem; left: 50%; transform: translateX(-50%); z-index: 30; width: max-content; max-width: min(460px, calc(100vw - 2rem));
+  display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.65rem 0.9rem; font-size: 0.9rem;
+  background: var(--card); border: 1px solid var(--pink); border-radius: 12px; box-shadow: 0 10px 30px rgba(155, 13, 94, 0.18);
+}
+.waking.inline { position: static; transform: none; width: auto; max-width: none; margin-top: 0.75rem; box-shadow: none; background: var(--pink-light); border-color: var(--line); }
+.waking-icon { font-size: 1.2rem; line-height: 1.2; display: inline-block; animation: bob 1.4s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-3px); } }
+.fade-enter-active, .fade-leave-active { transition: opacity 0.25s; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
+@media (max-width: 700px) {
+  .waking:not(.inline) { top: auto; bottom: calc(5.25rem + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 1.6s; }
+  .loading-bar::before { animation-duration: 2.4s; }
+  .waking-icon { animation: none; }
+}

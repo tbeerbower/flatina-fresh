@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, auth, errorMessage, updateProfile } from '../api'
+import Spinner from '../components/Spinner.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -38,10 +39,12 @@ const currentPassword = ref('')
 const newPassword = ref('')
 const message = ref('')
 const error = ref('')
+const changingPassword = ref(false)
 
 async function change() {
   error.value = ''
   message.value = ''
+  changingPassword.value = true
   try {
     await api.put('/api/auth/password', { currentPassword: currentPassword.value, newPassword: newPassword.value })
     message.value = 'Password changed.'
@@ -49,6 +52,8 @@ async function change() {
     newPassword.value = ''
   } catch (e) {
     error.value = errorMessage(e)
+  } finally {
+    changingPassword.value = false
   }
 }
 </script>
@@ -76,7 +81,7 @@ async function change() {
     </div>
     <p v-if="profileError" class="error">{{ profileError }}</p>
     <p v-if="profileMessage" class="notice">{{ profileMessage }}</p>
-    <button class="primary" type="submit" :disabled="savingProfile">{{ needsEmail ? 'Save and continue' : 'Save' }}</button>
+    <button class="primary" type="submit" :disabled="savingProfile" :aria-busy="savingProfile"><Spinner v-if="savingProfile" />{{ needsEmail ? 'Save and continue' : 'Save' }}</button>
   </form>
 
   <form v-if="!needsEmail" class="card" style="max-width: 420px; margin-top: 1rem" @submit.prevent="change">
@@ -85,6 +90,6 @@ async function change() {
     <div class="field"><label>New password (8+ characters)</label><input v-model="newPassword" type="password" minlength="8" required autocomplete="new-password" /></div>
     <p v-if="error" class="error">{{ error }}</p>
     <p v-if="message" class="notice">{{ message }}</p>
-    <button class="primary" type="submit">Change password</button>
+    <button class="primary" type="submit" :disabled="changingPassword" :aria-busy="changingPassword"><Spinner v-if="changingPassword" />Change password</button>
   </form>
 </template>

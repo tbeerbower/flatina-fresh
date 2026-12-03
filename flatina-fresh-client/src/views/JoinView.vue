@@ -3,6 +3,8 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { acceptInvite, api, auth, errorMessage, logout } from '../api'
 import pancakePals from '../assets/pancake-pals.webp'
+import LoadingState from '../components/LoadingState.vue'
+import Spinner from '../components/Spinner.vue'
 
 /** Where an invite link lands: create an account that joins the inviting family. */
 const props = defineProps({ token: { type: String, required: true } })
@@ -42,6 +44,7 @@ async function submit() {
       <img :src="pancakePals" alt="Flatina Fresh" class="login-art" width="240" height="358" />
     </div>
     <p v-if="loadError" class="error">{{ loadError }}</p>
+    <LoadingState v-else-if="!invite" text="Opening your invite…" />
     <template v-else-if="invite">
       <h2 style="margin-top: 0">Join {{ invite.familyName }}</h2>
       <p class="muted">
@@ -67,7 +70,9 @@ async function submit() {
           <input id="p" v-model="form.password" type="password" minlength="8" autocomplete="new-password" required />
         </div>
         <p v-if="error" class="error">{{ error }}</p>
-        <button class="primary" type="submit" :disabled="busy" style="width: 100%">Create account and join</button>
+        <button class="primary" type="submit" :disabled="busy" :aria-busy="busy" style="width: 100%">
+          <Spinner v-if="busy" />{{ busy ? 'Creating your account…' : 'Create account and join' }}
+        </button>
       </form>
     </template>
   </div>

@@ -5,6 +5,7 @@ import { api, errorMessage, imageUrl } from '../api'
 import { formatAmount } from '../format'
 import { addDays, weekLabel, weekStart } from '../dates'
 import AuthImage from '../components/AuthImage.vue'
+import LoadingState from '../components/LoadingState.vue'
 import { proteinInfo } from '../recipes'
 
 const props = defineProps({ id: { type: String, required: true } })
@@ -65,6 +66,7 @@ async function zoom(imageId) {
 
 <template>
   <p v-if="error" class="error">{{ error }}</p>
+  <LoadingState v-if="!recipe && !error" text="Loading recipe…" />
   <div v-if="recipe">
     <div class="page-head">
       <div>
