@@ -1,8 +1,12 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { api, auth, errorMessage } from '../api'
+import LoadingState from '../components/LoadingState.vue'
+import Spinner from '../components/Spinner.vue'
 
 const users = ref([])
+const loadingUsers = ref(true)
+const addingUser = ref(false)
 const error = ref('')
 const message = ref('')
 const form = ref({ username: '', email: '', password: '', admin: false })
@@ -18,12 +22,15 @@ async function load() {
     users.value = data
   } catch (e) {
     error.value = errorMessage(e)
+  } finally {
+    loadingUsers.value = false
   }
 }
 
 async function addUser() {
   error.value = ''
   message.value = ''
+  addingUser.value = true
   try {
     await api.post('/api/admin/users', { ...form.value, email: form.value.email.trim(), username: form.value.username.trim() })
     message.value = `Added ${form.value.username}. They sign in with ${form.value.email.trim()}; share the password with them, and they can change it under their name at the top right.`
@@ -31,6 +38,8 @@ async function addUser() {
     load()
   } catch (e) {
     error.value = errorMessage(e)
+  } finally {
+    addingUser.value = false
   }
 }
 
@@ -94,7 +103,8 @@ onMounted(load)
   <p v-if="message" class="notice">{{ message }}</p>
 
   <h2>Users</h2>
-  <table class="card stack-table">
+  <LoadingState v-if="loadingUsers && !users.length" text="Loading users…" />
+  <table v-else class="card stack-table">
     <thead><tr><th>Name</th><th>Email</th><th>Role</th><th></th></tr></thead>
     <tbody>
       <tr v-for="u in users" :key="u.id">
@@ -120,7 +130,7 @@ onMounted(load)
       <div class="field"><label>Password (8+ characters)</label><input v-model="form.password" type="password" minlength="8" required autocomplete="new-password" /></div>
     </div>
     <label style="display: flex; gap: 0.4rem; align-items: center"><input v-model="form.admin" type="checkbox" style="width: auto" /> Admin (can manage users and import recipes)</label>
-    <button class="primary" type="submit" style="margin-top: 0.5rem">Add user</button>
+    <button class="primary" type="submit" :disabled="addingUser" :aria-busy="addingUser" style="margin-top: 0.5rem"><Spinner v-if="addingUser" />Add user</button>
   </form>
 
   <h2>Import recipes</h2>
@@ -132,7 +142,7 @@ onMounted(load)
       <div class="field"><label>recipes.json</label><input type="file" accept="application/json,.json" @change="importJson = $event.target.files[0]" /></div>
       <div class="field"><label>Card images</label><input type="file" accept="image/jpeg,image/png" multiple @change="importImages = Array.from($event.target.files)" /></div>
     </div>
-    <button class="primary" :disabled="importing" @click="runImport">{{ importing ? 'Importing…' : 'Import' }}</button>
+    <button class="primary" :disabled="importing" :aria-busy="importing" @click="runImport"><Spinner v-if="importing" />{{ importing ? 'Importing…' : 'Import' }}</button>
     <div v-if="importResult" class="notice">
       Imported {{ importResult.imported.length }}<span v-if="importResult.imported.length">: {{ importResult.imported.join(', ') }}</span>.
       <span v-if="importResult.skipped.length"> Skipped (already there): {{ importResult.skipped.join(', ') }}.</span>

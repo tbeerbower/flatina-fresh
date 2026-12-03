@@ -2,6 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { auth, logout } from './api'
+import { loading } from './loading'
+import WakingNotice from './components/WakingNotice.vue'
 import banner from './assets/banner.webp'
 
 const router = useRouter()
@@ -9,6 +11,8 @@ const route = useRoute()
 const inWeeks = computed(() => route.path.startsWith('/weeks'))
 const inShopping = computed(() => route.path === '/shopping' || route.path === '/products')
 const menuOpen = ref(false)
+// The login page says the server is waking up inside its own card
+const showWaking = computed(() => route.path !== '/login')
 
 // Close the menu whenever the page changes
 watch(() => route.fullPath, () => { menuOpen.value = false })
@@ -21,6 +25,7 @@ function signOut() {
 </script>
 
 <template>
+  <div v-if="loading.count" class="loading-bar" role="progressbar" aria-label="Loading"></div>
   <header v-if="auth.token" class="topbar">
     <router-link to="/plan" class="brand">
       <img :src="banner" alt="Flatina Fresh" width="114" height="44" />
@@ -65,6 +70,7 @@ function signOut() {
       <button class="menu-signout" @click="signOut">Sign out</button>
     </nav>
   </header>
+  <WakingNotice v-if="showWaking" />
   <main class="page" :class="{ 'with-tabs': auth.token }">
     <router-view />
   </main>

@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { reactive } from 'vue'
+import { trackLoading } from './loading'
 
 const TOKEN_KEY = 'flatina.token'
 const USER_KEY = 'flatina.user'
@@ -20,6 +21,7 @@ if (auth.token && !(auth.user && auth.user.id)) {
 }
 
 export const api = axios.create({ baseURL })
+trackLoading(api)
 
 api.interceptors.request.use((config) => {
   if (auth.token) config.headers.Authorization = `Bearer ${auth.token}`
@@ -88,7 +90,7 @@ export async function imageUrl(recipeId, imageId) {
     imageCache.set(
       key,
       api
-        .get(`/api/recipes/${recipeId}/images/${imageId}`, { responseType: 'blob' })
+        .get(`/api/recipes/${recipeId}/images/${imageId}`, { responseType: 'blob', quiet: true })
         .then((r) => URL.createObjectURL(r.data))
         .catch((e) => {
           imageCache.delete(key)

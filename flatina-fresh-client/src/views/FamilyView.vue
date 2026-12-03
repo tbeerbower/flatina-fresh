@@ -2,6 +2,8 @@
 import { onMounted, ref } from 'vue'
 import { api, errorMessage } from '../api'
 import { formatDay, toIso } from '../dates'
+import LoadingState from '../components/LoadingState.vue'
+import Spinner from '../components/Spinner.vue'
 
 /** Your family: everyone in it shares the meal plan. Invite someone with a link that creates their account. */
 const family = ref(null)
@@ -101,6 +103,8 @@ onMounted(load)
 </script>
 
 <template>
+  <LoadingState v-if="!family && !error" text="Loading your family…" />
+  <p v-else-if="!family" class="error">{{ error }}</p>
   <div v-if="family">
     <div class="page-head">
       <div>
@@ -135,7 +139,7 @@ onMounted(load)
         Make a link and send it to them however you like. Opening it lets them enter their name, email and a password, and their
         account joins this family. Each link works once and expires after 7 days.
       </p>
-      <button class="primary" :disabled="busy" @click="invite">{{ busy ? 'Making link…' : 'Make an invite link' }}</button>
+      <button class="primary" :disabled="busy" :aria-busy="busy" @click="invite"><Spinner v-if="busy" />{{ busy ? 'Making link…' : 'Make an invite link' }}</button>
       <div v-if="newLink" class="invite-link">
         <input :value="newLink" readonly aria-label="Invite link" @focus="$event.target.select()" />
         <button @click="share(newLink)">Share</button>

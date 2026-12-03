@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { api, errorMessage } from '../api'
 import { addDays, formatRange, isIsoDate, isPastWeek, weekLabel, weekStart } from '../dates'
 import RecipeCard from '../components/RecipeCard.vue'
+import LoadingState from '../components/LoadingState.vue'
 
 /** The recipes planned for one week, as cards. Without a start date it shows the current week. */
 const props = defineProps({ start: { type: String, default: null } })
@@ -59,7 +60,7 @@ async function remove(entry) {
       <router-link :to="{ path: '/weeks', query: { week: monday } }" class="small">← All weeks</router-link>
       <h1>{{ weekLabel(monday) }}</h1>
       <p class="muted">
-        {{ formatRange(monday, end) }} · {{ entries.length }} meal{{ entries.length === 1 ? '' : 's' }}
+        {{ formatRange(monday, end) }}<template v-if="!loading"> · {{ entries.length }} meal{{ entries.length === 1 ? '' : 's' }}</template>
       </p>
     </div>
     <div class="actions">
@@ -72,7 +73,8 @@ async function remove(entry) {
   <p v-if="error" class="error">{{ error }}</p>
   <p v-if="past" class="muted small">This week is over, so its meals can't be changed.</p>
 
-  <div v-if="!loading && !entries.length" class="empty-week card">
+  <LoadingState v-if="loading && !entries.length" text="Loading this week's meals…" />
+  <div v-else-if="!loading && !entries.length" class="empty-week card">
     <p>{{ past ? 'No meals were planned this week.' : 'No meals picked for this week yet.' }}</p>
     <router-link v-if="!past" :to="`/weeks/${monday}/add`" class="button primary">Choose recipes</router-link>
   </div>
