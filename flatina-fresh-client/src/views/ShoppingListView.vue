@@ -2,10 +2,12 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage } from '../api'
-import { addDays, formatDay, formatRange, toIso, weekStart } from '../dates'
+import { addDays, formatDay, formatRange, isPastWeek, toIso, weekStart } from '../dates'
 import { amountText, buyText, isLink, orderText, packageText, productName } from '../orderList'
 import ProductEditor from '../components/ProductEditor.vue'
 import LoadingState from '../components/LoadingState.vue'
+import WeekOrder from '../components/WeekOrder.vue'
+import { emptyStatus, loadWeekStatus } from '../weekStatus'
 import { copyText } from '../clipboard'
 
 const route = useRoute()
@@ -60,8 +62,17 @@ const groups = computed(() => {
 const toBuy = computed(() => (list.value ? list.value.items.filter((i) => !have(i)) : []))
 
 const loading = ref(false)
+const status = ref(null)
+
+async function loadStatus() {
+  const week = start.value
+  status.value = null
+  const s = await loadWeekStatus(week).catch(() => emptyStatus(week))
+  if (week === start.value) status.value = s
+}
 
 async function load() {
+  loadStatus()
   loadChecked()
   editing.value = null
   copied.value = ''
@@ -167,6 +178,7 @@ onMounted(load)
           <pre class="order-text">{{ orderPreview }}</pre>
         </details>
       </div>
+      <WeekOrder v-if="status" class="no-print" :start="start" :status="status" :past="isPastWeek(start)" @update="status = $event" />
     </template>
 
     <div v-for="g in groups" :key="g.aisle" class="shopping-group">

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, auth, errorMessage, updateProfile } from '../api'
 import Spinner from '../components/Spinner.vue'
+import ReminderSettings from '../components/ReminderSettings.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -83,6 +84,8 @@ async function change() {
     <p v-if="profileMessage" class="notice">{{ profileMessage }}</p>
     <button class="primary" type="submit" :disabled="savingProfile" :aria-busy="savingProfile"><Spinner v-if="savingProfile" />{{ needsEmail ? 'Save and continue' : 'Save' }}</button>
   </form>
+
+  <ReminderSettings v-if="!needsEmail" />
 
   <form v-if="!needsEmail" class="card" style="max-width: 420px; margin-top: 1rem" @submit.prevent="change">
     <h2 style="margin-top: 0">Change password</h2>
