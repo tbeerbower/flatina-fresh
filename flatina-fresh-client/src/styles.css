@@ -171,6 +171,11 @@ th { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-s
 .shopping-item .name { font-weight: 600; }
 .item-line { display: flex; flex-wrap: wrap; gap: 0.1rem 0.4rem; align-items: baseline; }
 .item-line .link { margin-left: 0.25rem; }
+.copy-item { display: inline-flex; align-items: center; gap: 0.25rem; align-self: center; padding: 0.2rem 0.35rem; border: 1px solid transparent; background: none; color: var(--muted); font-size: 0.8rem; line-height: 1; }
+.copy-item svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.copy-item:hover { color: var(--pink-dark); border-color: var(--line); }
+.copy-item.ok { color: #1e7b3c; }
+.copy-item.failed { color: var(--danger); }
 .order-bar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
 .order-text { white-space: pre-wrap; font-size: 0.85rem; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 0.6rem 0.75rem; margin: 0.5rem 0 0; max-height: 320px; overflow: auto; }
 .product-editor { margin-top: 0.6rem; padding: 0.75rem; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
@@ -315,6 +320,7 @@ th { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-s
   input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; flex-shrink: 0; accent-color: var(--pink); }
   .shopping-item { padding-block: 0.6rem; }
   .shopping-item > input[type='checkbox'] { margin-top: 0.05rem; }
+  .copy-item { min-height: 0; min-width: 40px; height: 36px; justify-content: center; margin-block: -0.4rem; }
   .carousel-nav { min-height: 0; }
 }
 @media (pointer: coarse) and (max-width: 700px) {
