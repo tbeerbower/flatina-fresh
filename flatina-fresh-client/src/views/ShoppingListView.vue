@@ -6,6 +6,7 @@ import { addDays, formatDay, formatRange, toIso, weekStart } from '../dates'
 import { amountText, buyText, isLink, orderText, packageText, productName } from '../orderList'
 import ProductEditor from '../components/ProductEditor.vue'
 import LoadingState from '../components/LoadingState.vue'
+import { copyText } from '../clipboard'
 
 const route = useRoute()
 const router = useRouter()
@@ -94,6 +95,21 @@ async function copyOrder() {
   }
 }
 const showText = ref(false)
+
+// The item whose name was just copied, and whether that copy worked, for the button's brief feedback.
+const copiedItem = ref(null)
+let copiedTimer = null
+
+/** Copies just the name, so it pastes straight into a grocery site's search box. */
+async function copyItem(item) {
+  const ok = await copyText(productName(item))
+  copiedItem.value = { key: item.key, ok }
+  clearTimeout(copiedTimer)
+  copiedTimer = setTimeout(() => (copiedItem.value = null), 1500)
+}
+function copyState(item) {
+  return copiedItem.value && copiedItem.value.key === item.key ? (copiedItem.value.ok ? 'ok' : 'failed') : ''
+}
 const orderPreview = computed(() => orderText(`Groceries for ${formatRange(start.value, end.value)}`, toBuy.value))
 
 watch(start, (s) => {
@@ -163,6 +179,17 @@ onMounted(load)
         <div style="flex: 1; min-width: 0">
           <div class="item-line">
             <span class="name">{{ productName(item) }}</span>
+            <button
+              class="copy-item no-print"
+              :class="copyState(item)"
+              :title="`Copy “${productName(item)}” to search for it`"
+              :aria-label="`Copy ${productName(item)}`"
+              @click="copyItem(item)"
+            >
+              <svg v-if="copyState(item) === 'ok'" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+              <svg v-else viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
+              <span v-if="copyState(item)" class="copy-label" role="status">{{ copyState(item) === 'ok' ? 'Copied' : "Couldn't copy" }}</span>
+            </button>
             <span v-if="buyText(item)"> · {{ buyText(item) }}</span>
             <button class="link small no-print" @click="editing = editing === item.key ? null : item.key">
               {{ item.product ? 'Edit product' : 'Set product' }}
