@@ -377,3 +377,28 @@ button:disabled[aria-busy='true'] { opacity: 0.8; }
   .loading-bar::before { animation-duration: 2.4s; }
   .waking-icon { animation: none; }
 }
+
+/* A week's grocery order */
+.week-order { margin-bottom: 1rem; border-left: 4px solid var(--line); }
+.week-order.open { border-left-color: var(--accent); }
+.week-order.placed { border-left-color: #2e8b4e; }
+.week-order.skipped { border-left-color: var(--muted); background: #faf6f8; }
+.week-order-head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.week-order-title { display: flex; align-items: center; gap: 0.5rem; }
+.week-order-text { margin: 0.4rem 0 0; }
+.order-notes { white-space: pre-line; margin-top: 0.2rem; }
+.order-form { margin-top: 0.75rem; }
+.status-pill { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+.status-pill.open { background: var(--pink-light); color: var(--pink-dark); }
+.status-pill.placed { background: #e5f6e9; color: #1f6b35; }
+.status-pill.skipped { background: #eee8ec; color: var(--muted); }
+.status-pill.auto { background: #fff4d6; color: #7a5300; }
+.week-badges { display: flex; gap: 0.3rem; flex-wrap: wrap; justify-content: flex-end; }
+.week-card footer { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; }
+.day-picks { display: flex; gap: 0.35rem; flex-wrap: wrap; margin-bottom: 0.8rem; }
+.day-picks label { margin: 0; }
+.day-picks input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.day-picks span { display: inline-block; min-width: 3rem; text-align: center; padding: 0.4rem 0.6rem; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-weight: 600; cursor: pointer; }
+.day-picks input:checked + span { background: var(--pink); border-color: var(--pink); color: #fff; }
+.day-picks input:focus-visible + span { outline: 2px solid var(--pink-dark); outline-offset: 2px; }
+fieldset.day-picks { border: none; padding: 0; margin: 0 0 0.8rem; min-inline-size: 0; }

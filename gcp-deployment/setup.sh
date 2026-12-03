@@ -57,12 +57,23 @@ ask GITHUB_REPO "GitHub repository" "$GITHUB_REPO_DEFAULT"
 ask SQL_INSTANCE "Cloud SQL instance name" "flatina-db"
 ask ADMIN_EMAIL "App admin email (you sign in with it)" ""
 ask ADMIN_NAME "App admin name (what the app calls you)" "Tom"
+ask APP_TIME_ZONE "Your time zone (when weeks start, reminder times)" "America/New_York"
+ask MAIL_USERNAME "Gmail address to send order reminders from (blank: no reminders for now)" ""
+if [ -n "$MAIL_USERNAME" ] && [ -z "${MAIL_PASSWORD:-}" ]; then
+  echo "Reminders need a Gmail app password for $MAIL_USERNAME (Google Account > Security > 2-Step Verification >"
+  echo "App passwords; 2-Step Verification must be on). It's not your normal password."
+  read -r -s -p "Gmail app password: " MAIL_PASSWORD
+  echo
+  MAIL_PASSWORD="${MAIL_PASSWORD// /}"
+fi
+MAIL_PASSWORD="${MAIL_PASSWORD:-}"
 ADMIN_USERNAME="${ADMIN_USERNAME:-$ADMIN_NAME}"
 DB_NAME="${DB_NAME:-flatina}"
 DB_USERNAME="${DB_USERNAME:-flatina}"
 DB_PASSWORD="${DB_PASSWORD:-$(random_secret)}"
 JWT_SECRET="${JWT_SECRET:-$(random_secret)}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-$(random_secret | cut -c1-16)}"
+JOB_TOKEN="${JOB_TOKEN:-$(random_secret)}"
 REPO="flatina-repo"
 
 save_config() {
@@ -81,6 +92,10 @@ DB_USERNAME=$DB_USERNAME
 DB_PASSWORD=$DB_PASSWORD
 JWT_SECRET=$JWT_SECRET
 ADMIN_PASSWORD=$ADMIN_PASSWORD
+JOB_TOKEN=$JOB_TOKEN
+APP_TIME_ZONE=$APP_TIME_ZONE
+MAIL_USERNAME=$MAIL_USERNAME
+MAIL_PASSWORD=$MAIL_PASSWORD
 BILLING_ACCOUNT=${BILLING_ACCOUNT:-}
 CFG
 }
@@ -122,7 +137,8 @@ fi
 
 echo "== APIs"
 gcloud services enable run.googleapis.com sqladmin.googleapis.com artifactregistry.googleapis.com \
-  iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com cloudresourcemanager.googleapis.com
+  iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com cloudresourcemanager.googleapis.com \
+  cloudscheduler.googleapis.com
 
 echo "== Artifact Registry"
 gcloud artifacts repositories describe "$REPO" --location="$REGION" >/dev/null 2>&1 || \
@@ -157,7 +173,8 @@ ensure_sa github-deployer "GitHub Actions deployer"
 RUNTIME_SA="flatina-runtime@$PROJECT_ID.iam.gserviceaccount.com"
 DEPLOYER_SA="github-deployer@$PROJECT_ID.iam.gserviceaccount.com"
 bind "$RUNTIME_SA" roles/cloudsql.client
-for role in roles/run.admin roles/artifactregistry.writer roles/iam.serviceAccountUser; do
+# cloudscheduler.admin: the deploy sets up the hourly job (automatic meal pick, order reminders)
+for role in roles/run.admin roles/artifactregistry.writer roles/iam.serviceAccountUser roles/cloudscheduler.admin; do
   bind "$DEPLOYER_SA" "$role"
 done
 
@@ -177,8 +194,9 @@ gcloud iam service-accounts add-iam-policy-binding "$DEPLOYER_SA" --role=roles/i
 
 echo "== GitHub environment '$ENVIRONMENT'"
 RUNTIME_SERVICE_ACCOUNT="$RUNTIME_SA"
-VAR_NAMES="PROJECT_ID PROJECT_NUMBER REGION SQL_CONNECTION_NAME DB_NAME DB_USERNAME RUNTIME_SERVICE_ACCOUNT ADMIN_USERNAME ADMIN_NAME"
-SECRET_NAMES="DB_PASSWORD JWT_SECRET ADMIN_PASSWORD ADMIN_EMAIL"
+VAR_NAMES="PROJECT_ID PROJECT_NUMBER REGION SQL_CONNECTION_NAME DB_NAME DB_USERNAME RUNTIME_SERVICE_ACCOUNT ADMIN_USERNAME ADMIN_NAME APP_TIME_ZONE"
+SECRET_NAMES="DB_PASSWORD JWT_SECRET ADMIN_PASSWORD ADMIN_EMAIL JOB_TOKEN"
+if [ -n "$MAIL_USERNAME" ]; then SECRET_NAMES="$SECRET_NAMES MAIL_USERNAME MAIL_PASSWORD"; fi
 
 if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
   gh api -X PUT "repos/$GITHUB_REPO/environments/$ENVIRONMENT" >/dev/null
@@ -188,7 +206,7 @@ if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
 else
   echo "gh isn't available; set these on the '$ENVIRONMENT' environment in GitHub (Settings > Environments):"
   echo "Variables:"; for k in $VAR_NAMES; do echo "  $k=${!k}"; done
-  echo "Secrets: DB_PASSWORD, JWT_SECRET, ADMIN_PASSWORD, ADMIN_EMAIL (values are in gcp-deployment/deploy-config.env)"
+  echo "Secrets: ${SECRET_NAMES// /, } (values are in gcp-deployment/deploy-config.env)"
 fi
 
 echo

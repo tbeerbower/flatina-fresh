@@ -134,7 +134,14 @@ onBeforeUnmount(() => {
           <div v-if="w.entries.length > MINI_LIMIT" class="mini-more">+{{ w.entries.length - MINI_LIMIT }} more</div>
         </div>
         <div v-else class="mini-empty">No meals yet</div>
-        <footer class="small muted">{{ w.entries.length }} meal{{ w.entries.length === 1 ? '' : 's' }}</footer>
+        <footer class="small muted">
+          <span>{{ w.entries.length }} meal{{ w.entries.length === 1 ? '' : 's' }}</span>
+          <span v-if="w.status" class="week-badges">
+            <span v-if="w.status.skipped" class="status-pill skipped">Skipped</span>
+            <span v-if="w.status.order" class="status-pill placed">✓ Ordered</span>
+            <span v-if="w.status.autoPicked && w.entries.length" class="status-pill auto" title="Picked automatically">Auto-picked</span>
+          </span>
+        </footer>
       </article>
     </div>
     <button class="carousel-nav next" aria-label="Next week" :disabled="selectedIndex >= weeks.length - 1" @click="step(1)">›</button>

@@ -12,6 +12,13 @@ combined shopping list for the week.
   The shopping list then shows that product and how many packages cover the week (6 tbsp soy sauce is one
   10 fl oz bottle), and items you mark as "always have" start out ticked. **Copy order list** copies everything
   still unticked, grouped by aisle, to paste beside a store's site.
+- **Grocery order**: mark a week's order as placed, with where it's from, the order number, total, expected
+  delivery and notes, or skip a week (vacation, a break). Each person can get **email reminders** on the days they
+  choose to place next week's order (Account page); a reminder also mentions this week's order if it isn't marked
+  placed, and ordered or skipped weeks get none.
+- **Automatic picks**: if nothing is picked for next week once this week starts, three meals are picked at random:
+  none from this week, each from a different category (beef, pork, poultry, seafood, veggie...). Change or clear
+  them freely; a week is only picked for once, and skipped weeks never are.
 - **Admin**: add other users, reset passwords, and import recipe bundles.
 
 The stack mirrors RPOC: Spring Boot 3.5 (Java 21) + PostgreSQL + Flyway for the API, Vue 3 for the client,
@@ -63,6 +70,15 @@ in `flatina-fresh-client`.
 | `CORS_ALLOWED_ORIGINS` | Comma-separated client origins | `http://localhost:5173` |
 | `ANTHROPIC_API_KEY` | Enables card scanning | none (scanning returns an error) |
 | `SCAN_MODEL` | Claude model for scanning | `claude-opus-5-5` |
+| `JOB_TOKEN` | Turns on `POST /api/jobs/hourly` (automatic picks, reminders), called with an `X-Job-Token` header | none (off) |
+| `APP_TIME_ZONE` | When a week starts for automatic picks; reminder time zone for people who haven't saved theirs | `America/New_York` |
+| `APP_URL` | The app's address, for links in reminder emails | `http://localhost:5173` |
+| `MAIL_USERNAME`, `MAIL_PASSWORD` | SMTP sign-in for reminder emails (for Gmail: the address and an app password) | none (no email) |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_FROM` | SMTP server and From address | `smtp.gmail.com`, `587`, `MAIL_USERNAME` |
+
+The API scales to zero on Cloud Run, so it can't keep a timer of its own: the deploy creates a Cloud Scheduler job
+that calls `/api/jobs/hourly` every hour. Locally, run the jobs by hand with
+`curl -X POST -H "X-Job-Token: $JOB_TOKEN" localhost:8080/api/jobs/hourly`.
 
 The client reads its API URL at runtime from `config.js`, which the container writes from `API_URL`.
 
@@ -76,6 +92,8 @@ Flatina Fresh gets its own Google Cloud project so its billing, access and data 
    (only from this repository). If `gh` is signed in, it also sets the GitHub environment variables and
    secrets; otherwise it prints them. Answers are saved to `gcp-deployment/deploy-config.env` (git-ignored).
 2. Optional: add an `ANTHROPIC_API_KEY` secret to the `development` environment to turn on card scanning.
+   For order reminder emails, `setup.sh` asks for a Gmail address and app password (`MAIL_USERNAME`,
+   `MAIL_PASSWORD` secrets); another SMTP provider works too with the `MAIL_HOST`/`MAIL_PORT`/`MAIL_FROM` variables.
 3. Push to `main` (or run **Build and Deploy** by hand). The workflow builds both images, deploys the
    `flatina-api` and `flatina-client` Cloud Run services, and prints the app URL in the run summary.
    Database migrations run when the API starts.
@@ -86,8 +104,9 @@ Publishing a GitHub release deploys to the `production` environment instead, onc
 | GitHub environment setting | Kind |
 | --- | --- |
 | `PROJECT_ID`, `PROJECT_NUMBER`, `REGION`, `SQL_CONNECTION_NAME`, `DB_NAME`, `DB_USERNAME`, `RUNTIME_SERVICE_ACCOUNT`, `ADMIN_USERNAME`, `ADMIN_NAME` | variables |
-| `DB_PASSWORD`, `JWT_SECRET`, `ADMIN_PASSWORD`, `ADMIN_EMAIL`, `ANTHROPIC_API_KEY` (optional) | secrets |
-| `REPO`, `API_SERVICE_NAME`, `FRONTEND_SERVICE_NAME`, `CORS_ALLOWED_ORIGINS` | optional variables |
+| `DB_PASSWORD`, `JWT_SECRET`, `ADMIN_PASSWORD`, `ADMIN_EMAIL`, `JOB_TOKEN` | secrets |
+| `ANTHROPIC_API_KEY`, `MAIL_USERNAME`, `MAIL_PASSWORD` | optional secrets |
+| `REPO`, `API_SERVICE_NAME`, `FRONTEND_SERVICE_NAME`, `CORS_ALLOWED_ORIGINS`, `APP_TIME_ZONE`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_FROM` | optional variables |
 
 ## Importing recipes
 

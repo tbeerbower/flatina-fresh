@@ -5,6 +5,8 @@ import { api, errorMessage } from '../api'
 import { addDays, formatRange, isIsoDate, isPastWeek, weekLabel, weekStart } from '../dates'
 import RecipeCard from '../components/RecipeCard.vue'
 import LoadingState from '../components/LoadingState.vue'
+import WeekOrder from '../components/WeekOrder.vue'
+import { emptyStatus, loadWeekStatus } from '../weekStatus'
 
 /** The recipes planned for one week, as cards. Without a start date it shows the current week. */
 const props = defineProps({ start: { type: String, default: null } })
@@ -13,14 +15,20 @@ const monday = computed(() => weekStart(isIsoDate(props.start) ? props.start : u
 const end = computed(() => addDays(monday.value, 6))
 const past = computed(() => isPastWeek(monday.value))
 const entries = ref([])
+const status = ref(null)
 const loading = ref(true)
 const error = ref('')
 
 async function load() {
   loading.value = true
   try {
-    const { data } = await api.get('/api/plan', { params: { start: monday.value, end: end.value } })
-    entries.value = data
+    status.value = null
+    const [plan, week] = await Promise.all([
+      api.get('/api/plan', { params: { start: monday.value, end: end.value } }),
+      loadWeekStatus(monday.value).catch(() => emptyStatus(monday.value)),
+    ])
+    entries.value = plan.data
+    status.value = week
     error.value = ''
   } catch (e) {
     error.value = errorMessage(e)
@@ -72,6 +80,11 @@ async function remove(entry) {
   </div>
   <p v-if="error" class="error">{{ error }}</p>
   <p v-if="past" class="muted small">This week is over, so its meals can't be changed.</p>
+  <WeekOrder v-if="status && status.start === monday" :start="monday" :status="status" :past="past" @update="status = $event" />
+  <p v-if="status && status.autoPicked && entries.length && !past" class="notice small">
+    No meals were picked for this week by the start of the week before, so Flatina Fresh picked these for you. Swap or
+    remove any of them; they won't be picked again.
+  </p>
 
   <LoadingState v-if="loading && !entries.length" text="Loading this week's meals…" />
   <div v-else-if="!loading && !entries.length" class="empty-week card">

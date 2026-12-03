@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
@@ -25,6 +26,15 @@ public class AppUser {
     /** Every user belongs to one family, whose meal plan they share. */
     private Long familyId;
     private LocalDateTime createdAt = LocalDateTime.now();
+
+    /** Days to get an email reminder to place the grocery order, e.g. "FRIDAY,SATURDAY"; null or blank = off. */
+    private String reminderDays;
+    /** Hour of the day (0-23, in {@link #timeZone}) to send reminders from. */
+    private int reminderHour = 9;
+    /** IANA time zone, e.g. America/New_York; null = the app's default zone. */
+    private String timeZone;
+    /** The last day (in the user's zone) reminders were looked at for this user, so they go out once a day. */
+    private LocalDate lastReminderOn;
 
     /** How the app addresses this person. */
     public String name() {

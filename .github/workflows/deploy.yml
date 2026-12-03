@@ -95,6 +95,15 @@ jobs:
           ADMIN_NAME: ${{ vars.ADMIN_NAME }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Order reminder emails (optional): SMTP sign-in; MAIL_HOST defaults to Gmail's
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          MAIL_HOST: ${{ vars.MAIL_HOST }}
+          MAIL_PORT: ${{ vars.MAIL_PORT }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          APP_TIME_ZONE: ${{ vars.APP_TIME_ZONE }}
+          # Lets Cloud Scheduler run the hourly jobs (automatic meal pick, reminders)
+          JOB_TOKEN: ${{ secrets.JOB_TOKEN }}
           EXTRA_CORS_ORIGINS: ${{ vars.CORS_ALLOWED_ORIGINS }}
         run: |
           set -euo pipefail
@@ -112,7 +121,7 @@ jobs:
 
           # Env vars go through a YAML file so secrets and comma lists need no escaping
           write_api_env() {
-            CORS="$1" python3 - <<'PY'
+            CORS="$1" APP_URL="$2" python3 - <<'PY'
           import json, os
           env = {
               "DB_URL": f"jdbc:postgresql:///{os.environ['DB_NAME']}?cloudSqlInstance={os.environ['SQL_CONNECTION_NAME']}&socketFactory=com.google.cloud.sql.postgres.SocketFactory",
@@ -125,7 +134,15 @@ jobs:
               "ADMIN_PASSWORD": os.environ.get("ADMIN_PASSWORD", ""),
               "ANTHROPIC_API_KEY": os.environ.get("ANTHROPIC_API_KEY", ""),
               "CORS_ALLOWED_ORIGINS": ",".join(o for o in [os.environ["CORS"], os.environ.get("EXTRA_CORS_ORIGINS", "")] if o),
+              "APP_URL": os.environ.get("APP_URL", ""),
+              "JOB_TOKEN": os.environ.get("JOB_TOKEN", ""),
+              "MAIL_USERNAME": os.environ.get("MAIL_USERNAME", ""),
+              "MAIL_PASSWORD": os.environ.get("MAIL_PASSWORD", ""),
           }
+          # Optional settings: left out when unset, so the API's defaults apply
+          for k in ("MAIL_HOST", "MAIL_PORT", "MAIL_FROM", "APP_TIME_ZONE"):
+              if os.environ.get(k):
+                  env[k] = os.environ[k]
           with open("/tmp/api-env.yaml", "w") as f:
               for k, v in env.items():
                   f.write(f"{k}: {json.dumps(v)}\n")
@@ -133,7 +150,8 @@ jobs:
           }
 
           FRONT_URLS="$(service_urls "$FRONTEND_SERVICE_NAME")"
-          write_api_env "$FRONT_URLS"
+          FRONT_URL="$(service_url "$FRONTEND_SERVICE_NAME")"
+          write_api_env "$FRONT_URLS" "$FRONT_URL"
 
           echo "Deploying $API_SERVICE_NAME to $DEPLOY_ENV ($PROJECT_ID, $REGION)"
           gcloud run deploy "$API_SERVICE_NAME" \
@@ -163,7 +181,7 @@ jobs:
           # First deploy: the frontend URL only exists now, so let the API accept it
           NEW_FRONT_URLS="$(service_urls "$FRONTEND_SERVICE_NAME")"
           if [ "$NEW_FRONT_URLS" != "$FRONT_URLS" ]; then
-            write_api_env "$NEW_FRONT_URLS"
+            write_api_env "$NEW_FRONT_URLS" "$(service_url "$FRONTEND_SERVICE_NAME")"
             gcloud run services update "$API_SERVICE_NAME" --region "$REGION" \
               --env-vars-file /tmp/api-env.yaml --quiet
           fi
@@ -172,3 +190,26 @@ jobs:
           echo "### Deployed to $DEPLOY_ENV" >> "$GITHUB_STEP_SUMMARY"
           echo "- App: $(service_url "$FRONTEND_SERVICE_NAME")" >> "$GITHUB_STEP_SUMMARY"
           echo "- API: $API_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "API_URL=$API_URL" >> "$GITHUB_ENV"
+
+      # The API scales to zero, so Cloud Scheduler wakes it every hour to pick meals and send order reminders.
+      # Needs the JOB_TOKEN secret, the Cloud Scheduler API and the deployer's roles/cloudscheduler.admin (setup.sh).
+      - name: Schedule hourly jobs
+        continue-on-error: true
+        env:
+          JOB_TOKEN: ${{ secrets.JOB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$JOB_TOKEN" ]; then
+            echo "::warning::No JOB_TOKEN secret, so meals aren't picked automatically and no reminders go out. Re-run gcp-deployment/setup.sh to add it."
+            exit 0
+          fi
+          JOB="${API_SERVICE_NAME}-hourly"
+          ARGS=(--location "$REGION" --schedule "7 * * * *" --time-zone "Etc/UTC"
+            --uri "$API_URL/api/jobs/hourly" --http-method POST --attempt-deadline 300s --quiet)
+          if gcloud scheduler jobs describe "$JOB" --location "$REGION" >/dev/null 2>&1; then
+            gcloud scheduler jobs update http "$JOB" "${ARGS[@]}" --update-headers "X-Job-Token=$JOB_TOKEN" >/dev/null
+          else
+            gcloud scheduler jobs create http "$JOB" "${ARGS[@]}" --headers "X-Job-Token=$JOB_TOKEN" >/dev/null
+          fi
+          echo "- Hourly jobs: Cloud Scheduler job $JOB" >> "$GITHUB_STEP_SUMMARY"

@@ -10,6 +10,8 @@ import org.beerbower.flatinafresh.recipe.NotFoundException;
 import org.beerbower.flatinafresh.recipe.Recipe;
 import org.beerbower.flatinafresh.recipe.RecipeRepository;
 import org.beerbower.flatinafresh.recipe.RecipeService;
+import org.beerbower.flatinafresh.week.WeekService;
+import org.beerbower.flatinafresh.week.WeekStatusDto;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -34,6 +36,7 @@ public class MealPlanController {
     private final RecipeRepository recipes;
     private final RecipeService recipeService;
     private final FamilyService familyService;
+    private final WeekService weekService;
 
     public record EntryDto(Long id, LocalDate date, Long recipeId, String recipeTitle, String recipeSubtitle,
                            Integer totalMinutes, Integer calories, String protein, Long coverImageId,
@@ -45,8 +48,8 @@ public class MealPlanController {
         }
     }
 
-    /** The family's meals planned in the week starting on {@code start} (a Monday). */
-    public record WeekDto(LocalDate start, List<EntryDto> entries) {
+    /** The family's meals planned in the week starting on {@code start} (a Monday), and the week's order status. */
+    public record WeekDto(LocalDate start, List<EntryDto> entries, WeekStatusDto status) {
     }
 
     public record EntryRequest(@NotNull LocalDate date, Long recipeId, @Min(1) @Max(12) Integer servings) {
@@ -80,11 +83,14 @@ public class MealPlanController {
         for (int i = 0; i < count; i++) {
             byWeek.put(first.plusWeeks(i), new ArrayList<>());
         }
-        for (MealPlanEntry e : entries.findInRange(familyService.currentFamilyId(authentication), first, last)) {
+        Long familyId = familyService.currentFamilyId(authentication);
+        for (MealPlanEntry e : entries.findInRange(familyId, first, last)) {
             LocalDate monday = e.getPlanDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
             byWeek.get(monday).add(EntryDto.of(e, covers));
         }
-        return byWeek.entrySet().stream().map(w -> new WeekDto(w.getKey(), w.getValue())).toList();
+        Map<LocalDate, WeekStatusDto> statuses = weekService.statuses(familyId, first, last);
+        return byWeek.entrySet().stream().map(w -> new WeekDto(w.getKey(), w.getValue(),
+                statuses.getOrDefault(w.getKey(), WeekStatusDto.empty(w.getKey())))).toList();
     }
 
     @PostMapping
