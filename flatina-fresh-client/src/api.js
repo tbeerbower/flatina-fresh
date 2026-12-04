@@ -45,6 +45,25 @@ export async function login(email, password) {
   setSession(data)
 }
 
+let configPromise = null
+
+/** What the sign-in page offers, e.g. { googleClientId } (null when Google sign-in is off). Fetched once. */
+export function authConfig() {
+  if (!configPromise) {
+    configPromise = api.get('/api/auth/config', { quiet: true }).then((r) => r.data).catch((e) => {
+      configPromise = null
+      throw e
+    })
+  }
+  return configPromise
+}
+
+/** Signs in with the credential from Google's sign-in button (matched to an account by its verified email). */
+export async function loginWithGoogle(credential) {
+  const { data } = await api.post('/api/auth/google', { credential })
+  setSession(data)
+}
+
 /** Changes the signed-in user's name and/or email. */
 export async function updateProfile(changes) {
   const { data } = await api.put('/api/auth/me', changes)
@@ -57,6 +76,18 @@ export async function updateProfile(changes) {
 export async function acceptInvite(token, account) {
   const { data } = await api.post(`/api/invites/${encodeURIComponent(token)}/accept`, account)
   setSession(data)
+}
+
+/** Creates an account from a family invite link with Google (its email, no password) and signs it in. */
+export async function acceptInviteWithGoogle(token, credential, username) {
+  const { data } = await api.post(`/api/invites/${encodeURIComponent(token)}/accept-google`, { credential, username })
+  setSession(data)
+}
+
+/** Keeps the stored user in step after a change on the server, such as setting a first password. */
+export function setUser(user) {
+  auth.user = user
+  localStorage.setItem(USER_KEY, JSON.stringify(user))
 }
 
 function setSession(data) {

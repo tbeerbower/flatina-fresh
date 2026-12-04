@@ -20,7 +20,10 @@ public class AppUser {
     private String username;
     /** Lowercased; unique. Null only for accounts made before emails, until they add one. */
     private String email;
+    /** Null for an account made with Google sign-in that never set a password. */
     private String passwordHash;
+    /** The Google account id ("sub") once this person has signed in with Google; unique. */
+    private String googleSubject;
     private String displayName;
     private boolean admin;
     /** Every user belongs to one family, whose meal plan they share. */
@@ -35,6 +38,10 @@ public class AppUser {
     private String timeZone;
     /** The last day (in the user's zone) reminders were looked at for this user, so they go out once a day. */
     private LocalDate lastReminderOn;
+
+    public boolean hasPassword() {
+        return passwordHash != null && !passwordHash.isBlank();
+    }
 
     /** How the app addresses this person. */
     public String name() {

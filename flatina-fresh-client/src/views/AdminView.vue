@@ -32,8 +32,11 @@ async function addUser() {
   message.value = ''
   addingUser.value = true
   try {
-    await api.post('/api/admin/users', { ...form.value, email: form.value.email.trim(), username: form.value.username.trim() })
-    message.value = `Added ${form.value.username}. They sign in with ${form.value.email.trim()}; share the password with them, and they can change it under their name at the top right.`
+    const password = form.value.password || null
+    await api.post('/api/admin/users', { ...form.value, password, email: form.value.email.trim(), username: form.value.username.trim() })
+    message.value = password
+      ? `Added ${form.value.username}. They sign in with ${form.value.email.trim()}; share the password with them, and they can change it under their name at the top right.`
+      : `Added ${form.value.username}. They sign in with Google as ${form.value.email.trim()}, and can set a password under their name at the top right.`
     form.value = { username: '', email: '', password: '', admin: false }
     load()
   } catch (e) {
@@ -109,10 +112,10 @@ onMounted(load)
     <tbody>
       <tr v-for="u in users" :key="u.id">
         <td data-label="Name">{{ u.displayName }}</td>
-        <td data-label="Email">{{ u.email || '(not added yet)' }}</td>
+        <td data-label="Email">{{ u.email || '(not added yet)' }}<span v-if="u.googleLinked" class="muted small"> · Google</span></td>
         <td data-label="Role">{{ u.admin ? 'Admin' : 'Member' }}</td>
         <td class="actions row-actions">
-          <button class="small" @click="resetPassword(u)">Reset password</button>
+          <button class="small" @click="resetPassword(u)">{{ u.hasPassword === false ? 'Set password' : 'Reset password' }}</button>
           <template v-if="u.id !== auth.user.id">
             <button class="small" @click="toggleAdmin(u)">{{ u.admin ? 'Make member' : 'Make admin' }}</button>
             <button class="small danger" @click="remove(u)">Remove</button>
@@ -127,7 +130,7 @@ onMounted(load)
     <div class="row wide-fields">
       <div class="field"><label>Name</label><input v-model="form.username" required maxlength="100" autocomplete="off" /></div>
       <div class="field"><label>Email (they sign in with it)</label><input v-model="form.email" type="email" required autocomplete="off" /></div>
-      <div class="field"><label>Password (8+ characters)</label><input v-model="form.password" type="password" minlength="8" required autocomplete="new-password" /></div>
+      <div class="field"><label>Password (8+ characters; blank = Google only)</label><input v-model="form.password" type="password" minlength="8" autocomplete="new-password" /></div>
     </div>
     <label style="display: flex; gap: 0.4rem; align-items: center"><input v-model="form.admin" type="checkbox" style="width: auto" /> Admin (can manage users and import recipes)</label>
     <button class="primary" type="submit" :disabled="addingUser" :aria-busy="addingUser" style="margin-top: 0.5rem"><Spinner v-if="addingUser" />Add user</button>

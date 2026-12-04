@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.beerbower.flatinafresh.security.AuthController;
+import org.beerbower.flatinafresh.security.GoogleTokenVerifier;
 import org.beerbower.flatinafresh.security.JwtService;
 import org.beerbower.flatinafresh.user.AppUser;
 import org.beerbower.flatinafresh.user.AppUserRepository;
@@ -31,6 +32,7 @@ public class InviteController {
     private final FamilyService familyService;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final GoogleTokenVerifier google;
 
     public record InviteInfo(String familyName, String invitedBy, LocalDateTime expiresAt) {
     }
@@ -60,6 +62,35 @@ public class InviteController {
         AuthController.setEmail(users, user, request.email());
         user.rename(request.username().trim());
         user.setPasswordHash(passwordEncoder.encode(request.password()));
+        return join(invite, user);
+    }
+
+    /** {@code credential} is the ID token from Google's sign-in button; {@code username} defaults to the Google name. */
+    public record AcceptWithGoogleRequest(@NotBlank String credential, @Size(max = 100) String username) {
+    }
+
+    /** Creates the account with Google (its verified email, no password) in the invite's family and signs it in. */
+    @PostMapping("/{token}/accept-google")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
+    public AuthController.LoginResponse acceptWithGoogle(@PathVariable String token,
+                                                         @Valid @RequestBody AcceptWithGoogleRequest request) {
+        FamilyInvite invite = open(token);
+        GoogleTokenVerifier.GoogleUser g = google.requireVerified(request.credential());
+        if (users.findByGoogleSubject(g.subject()).isPresent() || users.existsByEmail(AppUser.normalizeEmail(g.email()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "You already have an account with " + g.email() + ". Sign in with Google instead.");
+        }
+        AppUser user = new AppUser();
+        AuthController.setEmail(users, user, g.email());
+        String name = request.username() != null && !request.username().isBlank() ? request.username()
+                : g.name() != null && !g.name().isBlank() ? g.name() : g.email().substring(0, g.email().indexOf('@'));
+        user.rename(name.trim().length() > 100 ? name.trim().substring(0, 100) : name.trim());
+        user.setGoogleSubject(g.subject());
+        return join(invite, user);
+    }
+
+    private AuthController.LoginResponse join(FamilyInvite invite, AppUser user) {
         user.setFamilyId(invite.getFamilyId());
         user = users.save(user);
         invite.setUsedAt(LocalDateTime.now(familyService.clock()));

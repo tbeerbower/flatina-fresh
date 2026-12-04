@@ -1,8 +1,9 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { acceptInvite, api, auth, errorMessage, logout } from '../api'
+import { acceptInvite, acceptInviteWithGoogle, api, auth, errorMessage, logout } from '../api'
 import pancakePals from '../assets/pancake-pals.webp'
+import GoogleButton from '../components/GoogleButton.vue'
 import LoadingState from '../components/LoadingState.vue'
 import Spinner from '../components/Spinner.vue'
 
@@ -23,6 +24,20 @@ onMounted(async () => {
     loadError.value = errorMessage(e, 'This invite link does not work.')
   }
 })
+
+/** Joins with Google: its email signs you in, no password. The name field, if filled, is used; else Google's name. */
+async function google(credential) {
+  error.value = ''
+  busy.value = true
+  try {
+    await acceptInviteWithGoogle(props.token, credential, form.value.username.trim() || null)
+    router.replace('/plan')
+  } catch (e) {
+    error.value = errorMessage(e, 'Could not create your account')
+  } finally {
+    busy.value = false
+  }
+}
 
 async function submit() {
   error.value = ''
@@ -74,6 +89,7 @@ async function submit() {
           <Spinner v-if="busy" />{{ busy ? 'Creating your account…' : 'Create account and join' }}
         </button>
       </form>
+      <GoogleButton text="signup_with" @credential="google" @error="(m) => (error = m)" />
     </template>
   </div>
 </template>

@@ -67,6 +67,7 @@ if [ -n "$MAIL_USERNAME" ] && [ -z "${MAIL_PASSWORD:-}" ]; then
   MAIL_PASSWORD="${MAIL_PASSWORD// /}"
 fi
 MAIL_PASSWORD="${MAIL_PASSWORD:-}"
+ask GOOGLE_CLIENT_ID "Google sign-in OAuth client ID (blank: password sign-in only; see the README)" ""
 ADMIN_USERNAME="${ADMIN_USERNAME:-$ADMIN_NAME}"
 DB_NAME="${DB_NAME:-flatina}"
 DB_USERNAME="${DB_USERNAME:-flatina}"
@@ -96,6 +97,7 @@ JOB_TOKEN=$JOB_TOKEN
 APP_TIME_ZONE=$APP_TIME_ZONE
 MAIL_USERNAME=$MAIL_USERNAME
 MAIL_PASSWORD=$MAIL_PASSWORD
+GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID
 BILLING_ACCOUNT=${BILLING_ACCOUNT:-}
 CFG
 }
@@ -197,6 +199,7 @@ RUNTIME_SERVICE_ACCOUNT="$RUNTIME_SA"
 VAR_NAMES="PROJECT_ID PROJECT_NUMBER REGION SQL_CONNECTION_NAME DB_NAME DB_USERNAME RUNTIME_SERVICE_ACCOUNT ADMIN_USERNAME ADMIN_NAME APP_TIME_ZONE"
 SECRET_NAMES="DB_PASSWORD JWT_SECRET ADMIN_PASSWORD ADMIN_EMAIL JOB_TOKEN"
 if [ -n "$MAIL_USERNAME" ]; then SECRET_NAMES="$SECRET_NAMES MAIL_USERNAME MAIL_PASSWORD"; fi
+if [ -n "$GOOGLE_CLIENT_ID" ]; then VAR_NAMES="$VAR_NAMES GOOGLE_CLIENT_ID"; fi
 
 if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
   gh api -X PUT "repos/$GITHUB_REPO/environments/$ENVIRONMENT" >/dev/null
@@ -211,5 +214,6 @@ fi
 
 echo
 echo "Done. Card scanning also needs an ANTHROPIC_API_KEY secret on the environment (optional)."
+[ -n "$GOOGLE_CLIENT_ID" ] || echo "For 'Sign in with Google', create an OAuth client ID (see the README) and re-run this script with it."
 echo "Your first login is '$ADMIN_EMAIL' with the ADMIN_PASSWORD in gcp-deployment/deploy-config.env."
 echo "Push to main (or run the 'Build and Deploy' workflow) to deploy."
