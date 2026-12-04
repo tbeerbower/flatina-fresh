@@ -45,7 +45,8 @@ public final class RecipeDtos {
 
     /**
      * A recipe as shown in lists. Carries what the recipe browser filters and sorts on: protein, calories, time,
-     * tags, ingredient names (pantry staples left out), when it was added, and how often it has been planned.
+     * tags, ingredient names (pantry staples left out), when it was added, how often it has been planned, and its
+     * star ratings: everyone's average, the family's average and the signed-in person's own (null when not rated).
      */
     public record RecipeSummaryDto(
             Long id,
@@ -61,6 +62,10 @@ public final class RecipeDtos {
             Long coverImageId,
             LocalDateTime createdAt,
             long timesPlanned,
-            LocalDate lastPlanned) {
+            LocalDate lastPlanned,
+            Double rating,
+            long ratingCount,
+            Double familyRating,
+            Integer myRating) {
     }
 }
