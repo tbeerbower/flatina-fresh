@@ -107,6 +107,9 @@ jobs:
           # Lets Cloud Scheduler run the hourly jobs (automatic meal pick, reminders)
           JOB_TOKEN: ${{ secrets.JOB_TOKEN }}
           EXTRA_CORS_ORIGINS: ${{ vars.CORS_ALLOWED_ORIGINS }}
+          # Custom domain (optional), e.g. https://flatinafresh.com: used in email links and allowed by CORS.
+          # The Cloud Run URLs keep working too.
+          CUSTOM_APP_URL: ${{ vars.APP_URL }}
         run: |
           set -euo pipefail
 
@@ -125,6 +128,7 @@ jobs:
           write_api_env() {
             CORS="$1" APP_URL="$2" python3 - <<'PY'
           import json, os
+          custom_url = os.environ.get("CUSTOM_APP_URL", "").strip().rstrip("/")
           env = {
               "DB_URL": f"jdbc:postgresql:///{os.environ['DB_NAME']}?cloudSqlInstance={os.environ['SQL_CONNECTION_NAME']}&socketFactory=com.google.cloud.sql.postgres.SocketFactory",
               "DB_USERNAME": os.environ["DB_USERNAME"],
@@ -135,8 +139,8 @@ jobs:
               "ADMIN_NAME": os.environ.get("ADMIN_NAME", ""),
               "ADMIN_PASSWORD": os.environ.get("ADMIN_PASSWORD", ""),
               "ANTHROPIC_API_KEY": os.environ.get("ANTHROPIC_API_KEY", ""),
-              "CORS_ALLOWED_ORIGINS": ",".join(o for o in [os.environ["CORS"], os.environ.get("EXTRA_CORS_ORIGINS", "")] if o),
-              "APP_URL": os.environ.get("APP_URL", ""),
+              "CORS_ALLOWED_ORIGINS": ",".join(o for o in [custom_url, os.environ["CORS"], os.environ.get("EXTRA_CORS_ORIGINS", "")] if o),
+              "APP_URL": custom_url or os.environ.get("APP_URL", ""),
               "JOB_TOKEN": os.environ.get("JOB_TOKEN", ""),
               "MAIL_USERNAME": os.environ.get("MAIL_USERNAME", ""),
               "MAIL_PASSWORD": os.environ.get("MAIL_PASSWORD", ""),
@@ -190,7 +194,7 @@ jobs:
           rm -f /tmp/api-env.yaml
 
           echo "### Deployed to $DEPLOY_ENV" >> "$GITHUB_STEP_SUMMARY"
-          echo "- App: $(service_url "$FRONTEND_SERVICE_NAME")" >> "$GITHUB_STEP_SUMMARY"
+          echo "- App: ${CUSTOM_APP_URL:-$(service_url "$FRONTEND_SERVICE_NAME")}" >> "$GITHUB_STEP_SUMMARY"
           echo "- API: $API_URL" >> "$GITHUB_STEP_SUMMARY"
           echo "API_URL=$API_URL" >> "$GITHUB_ENV"
 
