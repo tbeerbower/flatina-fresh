@@ -111,6 +111,20 @@ Flatina Fresh gets its own Google Cloud project so its billing, access and data 
    `flatina-api` and `flatina-client` Cloud Run services, and prints the app URL in the run summary.
    Database migrations run when the API starts.
 
+### Custom domain (optional)
+
+To serve the app at your own domain (for example `https://flatinafresh.com`) instead of the `run.app` address:
+
+1. Verify the domain with Google: `gcloud domains verify flatinafresh.com` opens Search Console; add the TXT
+   record it shows at your DNS host and press **Verify**.
+2. Map it to the client service: `gcloud beta run domain-mappings create --service flatina-client
+   --domain flatinafresh.com --region us-central1`, then
+   `gcloud beta run domain-mappings describe --domain flatinafresh.com --region us-central1` lists the DNS
+   records to add. On Cloudflare, set them to **DNS only** (grey cloud) so Google can issue the certificate.
+3. Re-run `setup.sh` and give it the address (`APP_URL` variable), then deploy. The API then allows that origin
+   (the Cloud Run URLs keep working) and reminder emails link to it.
+4. For Google sign-in, add the address to the OAuth client's **Authorized JavaScript origins**.
+
 Publishing a GitHub release deploys to the `production` environment instead, once one is set up (run
 `setup.sh` again with environment `production`).
 
@@ -119,7 +133,7 @@ Publishing a GitHub release deploys to the `production` environment instead, onc
 | `PROJECT_ID`, `PROJECT_NUMBER`, `REGION`, `SQL_CONNECTION_NAME`, `DB_NAME`, `DB_USERNAME`, `RUNTIME_SERVICE_ACCOUNT`, `ADMIN_USERNAME`, `ADMIN_NAME` | variables |
 | `DB_PASSWORD`, `JWT_SECRET`, `ADMIN_PASSWORD`, `ADMIN_EMAIL`, `JOB_TOKEN` | secrets |
 | `ANTHROPIC_API_KEY`, `MAIL_USERNAME`, `MAIL_PASSWORD` | optional secrets |
-| `REPO`, `API_SERVICE_NAME`, `FRONTEND_SERVICE_NAME`, `CORS_ALLOWED_ORIGINS`, `APP_TIME_ZONE`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_FROM`, `GOOGLE_CLIENT_ID` | optional variables |
+| `REPO`, `API_SERVICE_NAME`, `FRONTEND_SERVICE_NAME`, `CORS_ALLOWED_ORIGINS`, `APP_TIME_ZONE`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_FROM`, `GOOGLE_CLIENT_ID`, `APP_URL` | optional variables |
 
 ## Importing recipes
 
