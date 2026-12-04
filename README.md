@@ -19,6 +19,9 @@ combined shopping list for the week.
 - **Automatic picks**: if nothing is picked for next week once this week starts, three meals are picked at random:
   none from this week, each from a different category (beef, pork, poultry, seafood, veggie...). Change or clear
   them freely; a week is only picked for once, and skipped weeks never are.
+- **Sign-in**: email and password, or **Sign in with Google**. Google finds your account by its verified email, so
+  an account made with a Gmail address and a password works both ways. Google never creates accounts (those come
+  from an admin or a family invite), but an invite can be accepted with Google instead of a password.
 - **Admin**: add other users, reset passwords, and import recipe bundles.
 
 The stack mirrors RPOC: Spring Boot 3.5 (Java 21) + PostgreSQL + Flyway for the API, Vue 3 for the client,
@@ -54,7 +57,8 @@ made before emails still sign in with their old username, and the app then asks 
 the API adds `ADMIN_EMAIL` to the pre-email account named `ADMIN_USERNAME` (and renames it to `ADMIN_NAME`, if
 set).
 
-To try card scanning locally, also set `ANTHROPIC_API_KEY` when starting the API.
+To try card scanning locally, also set `ANTHROPIC_API_KEY` when starting the API. To try Google sign-in, set
+`GOOGLE_CLIENT_ID` (a client that lists `http://localhost:5173` as an origin) and open the app at `localhost:5173`.
 
 Tests: `mvn verify` in `flatina-fresh-api` (uses an in-memory H2 database), and `npm run lint && npm run build`
 in `flatina-fresh-client`.
@@ -75,6 +79,7 @@ in `flatina-fresh-client`.
 | `APP_URL` | The app's address, for links in reminder emails | `http://localhost:5173` |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | SMTP sign-in for reminder emails (for Gmail: the address and an app password) | none (no email) |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_FROM` | SMTP server and From address | `smtp.gmail.com`, `587`, `MAIL_USERNAME` |
+| `GOOGLE_CLIENT_ID` | OAuth Web client ID for "Sign in with Google" | none (password sign-in only) |
 
 The API scales to zero on Cloud Run, so it can't keep a timer of its own: the deploy creates a Cloud Scheduler job
 that calls `/api/jobs/hourly` every hour. Locally, run the jobs by hand with
@@ -94,7 +99,15 @@ Flatina Fresh gets its own Google Cloud project so its billing, access and data 
 2. Optional: add an `ANTHROPIC_API_KEY` secret to the `development` environment to turn on card scanning.
    For order reminder emails, `setup.sh` asks for a Gmail address and app password (`MAIL_USERNAME`,
    `MAIL_PASSWORD` secrets); another SMTP provider works too with the `MAIL_HOST`/`MAIL_PORT`/`MAIL_FROM` variables.
-3. Push to `main` (or run **Build and Deploy** by hand). The workflow builds both images, deploys the
+3. Optional, for **Sign in with Google** (once the app's URL is known). In the Cloud Console for the project:
+   - **Google Auth Platform > Branding**: app name, your email as support and developer contact; audience
+     **External**. Then **Audience > Publish app** (it only asks for name and email, so Google doesn't need to
+     review it; while it's in testing, only the test users you list can use it).
+   - **Clients > Create client**: type **Web application**; **Authorized JavaScript origins**: the app's URL
+     (the `flatina-client` Cloud Run URL) and `http://localhost:5173`. No redirect URIs and no client secret
+     are needed: the browser gets an ID token from Google and the API checks it.
+   - Re-run `setup.sh` and give it the client ID (`GOOGLE_CLIENT_ID` variable), then deploy.
+4. Push to `main` (or run **Build and Deploy** by hand). The workflow builds both images, deploys the
    `flatina-api` and `flatina-client` Cloud Run services, and prints the app URL in the run summary.
    Database migrations run when the API starts.
 
@@ -106,7 +119,7 @@ Publishing a GitHub release deploys to the `production` environment instead, onc
 | `PROJECT_ID`, `PROJECT_NUMBER`, `REGION`, `SQL_CONNECTION_NAME`, `DB_NAME`, `DB_USERNAME`, `RUNTIME_SERVICE_ACCOUNT`, `ADMIN_USERNAME`, `ADMIN_NAME` | variables |
 | `DB_PASSWORD`, `JWT_SECRET`, `ADMIN_PASSWORD`, `ADMIN_EMAIL`, `JOB_TOKEN` | secrets |
 | `ANTHROPIC_API_KEY`, `MAIL_USERNAME`, `MAIL_PASSWORD` | optional secrets |
-| `REPO`, `API_SERVICE_NAME`, `FRONTEND_SERVICE_NAME`, `CORS_ALLOWED_ORIGINS`, `APP_TIME_ZONE`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_FROM` | optional variables |
+| `REPO`, `API_SERVICE_NAME`, `FRONTEND_SERVICE_NAME`, `CORS_ALLOWED_ORIGINS`, `APP_TIME_ZONE`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_FROM`, `GOOGLE_CLIENT_ID` | optional variables |
 
 ## Importing recipes
 

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, auth, errorMessage, updateProfile } from '../api'
+import { api, auth, errorMessage, setUser, updateProfile } from '../api'
 import Spinner from '../components/Spinner.vue'
 import ReminderSettings from '../components/ReminderSettings.vue'
 
@@ -36,6 +36,8 @@ async function saveProfile() {
   }
 }
 
+/** Accounts made with Google have no password until they set one; then they can sign in either way. */
+const hasPassword = computed(() => auth.user.hasPassword !== false)
 const currentPassword = ref('')
 const newPassword = ref('')
 const message = ref('')
@@ -47,8 +49,12 @@ async function change() {
   message.value = ''
   changingPassword.value = true
   try {
-    await api.put('/api/auth/password', { currentPassword: currentPassword.value, newPassword: newPassword.value })
-    message.value = 'Password changed.'
+    const setting = !hasPassword.value
+    await api.put('/api/auth/password', setting
+      ? { newPassword: newPassword.value }
+      : { currentPassword: currentPassword.value, newPassword: newPassword.value })
+    message.value = setting ? `Password set. You can now sign in with ${auth.user.email} and it, or with Google.` : 'Password changed.'
+    if (setting) setUser({ ...auth.user, hasPassword: true })
     currentPassword.value = ''
     newPassword.value = ''
   } catch (e) {
@@ -64,6 +70,7 @@ async function change() {
   <p class="muted">
     <template v-if="auth.user.email">Signed in as {{ auth.user.email }}</template>
     <template v-else>Signed in</template>{{ auth.user.admin ? ' (admin)' : '' }}
+    <template v-if="auth.user.googleLinked"> · Google sign-in on</template>
   </p>
 
   <form class="card" style="max-width: 420px" @submit.prevent="saveProfile">
@@ -88,11 +95,12 @@ async function change() {
   <ReminderSettings v-if="!needsEmail" />
 
   <form v-if="!needsEmail" class="card" style="max-width: 420px; margin-top: 1rem" @submit.prevent="change">
-    <h2 style="margin-top: 0">Change password</h2>
-    <div class="field"><label>Current password</label><input v-model="currentPassword" type="password" required autocomplete="current-password" /></div>
-    <div class="field"><label>New password (8+ characters)</label><input v-model="newPassword" type="password" minlength="8" required autocomplete="new-password" /></div>
+    <h2 style="margin-top: 0">{{ hasPassword ? 'Change password' : 'Set a password' }}</h2>
+    <p v-if="!hasPassword" class="muted small">You sign in with Google. Set a password to also sign in with your email and a password.</p>
+    <div v-if="hasPassword" class="field"><label>Current password</label><input v-model="currentPassword" type="password" required autocomplete="current-password" /></div>
+    <div class="field"><label>{{ hasPassword ? 'New password' : 'Password' }} (8+ characters)</label><input v-model="newPassword" type="password" minlength="8" required autocomplete="new-password" /></div>
     <p v-if="error" class="error">{{ error }}</p>
     <p v-if="message" class="notice">{{ message }}</p>
-    <button class="primary" type="submit" :disabled="changingPassword" :aria-busy="changingPassword"><Spinner v-if="changingPassword" />Change password</button>
+    <button class="primary" type="submit" :disabled="changingPassword" :aria-busy="changingPassword"><Spinner v-if="changingPassword" />{{ hasPassword ? 'Change password' : 'Set password' }}</button>
   </form>
 </template>

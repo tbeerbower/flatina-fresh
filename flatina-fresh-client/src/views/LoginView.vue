@@ -1,8 +1,9 @@
 <script setup>
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { login, errorMessage } from '../api'
+import { login, loginWithGoogle, errorMessage } from '../api'
 import pancakePals from '../assets/pancake-pals.webp'
+import GoogleButton from '../components/GoogleButton.vue'
 import Spinner from '../components/Spinner.vue'
 import WakingNotice from '../components/WakingNotice.vue'
 
@@ -12,6 +13,19 @@ const email = ref('')
 const password = ref('')
 const error = ref('')
 const busy = ref(false)
+
+async function google(credential) {
+  error.value = ''
+  busy.value = true
+  try {
+    await loginWithGoogle(credential)
+    router.replace(route.query.next || '/plan')
+  } catch (e) {
+    error.value = errorMessage(e, 'Could not sign in with Google')
+  } finally {
+    busy.value = false
+  }
+}
 
 async function submit() {
   error.value = ''
@@ -49,5 +63,6 @@ async function submit() {
       </button>
       <WakingNotice inline />
     </form>
+    <GoogleButton @credential="google" @error="(m) => (error = m)" />
   </div>
 </template>

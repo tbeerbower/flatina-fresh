@@ -31,7 +31,7 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/api/auth/login", "/actuator/health", "/error").permitAll()
+                        .requestMatchers("/api/auth/login", "/api/auth/config", "/api/auth/google", "/actuator/health", "/error").permitAll()
                         .requestMatchers("/api/invites/**").permitAll()
                         // Checks its own X-Job-Token header
                         .requestMatchers(HttpMethod.POST, "/api/jobs/**").permitAll()

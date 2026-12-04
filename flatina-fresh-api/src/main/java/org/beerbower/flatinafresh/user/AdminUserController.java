@@ -28,16 +28,20 @@ public class AdminUserController {
     private final FamilyService familyService;
 
     public record UserDto(Long id, String username, String displayName, String email, boolean admin,
-                          LocalDateTime createdAt) {
+                          LocalDateTime createdAt, boolean hasPassword, boolean googleLinked) {
         static UserDto of(AppUser u) {
-            return new UserDto(u.getId(), u.getUsername(), u.name(), u.getEmail(), u.isAdmin(), u.getCreatedAt());
+            return new UserDto(u.getId(), u.getUsername(), u.name(), u.getEmail(), u.isAdmin(), u.getCreatedAt(),
+                    u.hasPassword(), u.getGoogleSubject() != null);
         }
     }
 
-    /** {@code username} is the name the app calls them; they sign in with {@code email}. */
+    /**
+     * {@code username} is the name the app calls them; they sign in with {@code email}. With no {@code password}
+     * they can only sign in with Google (as that email) until they set one.
+     */
     public record CreateUserRequest(@NotBlank @Email @Size(max = 254) String email,
                                     @NotBlank @Size(max = 100) String username,
-                                    @NotBlank @Size(min = 8) String password, boolean admin) {
+                                    @Size(min = 8) String password, boolean admin) {
     }
 
     public record UpdateUserRequest(@Size(max = 100) String name, @Email @Size(max = 254) String email, Boolean admin,
@@ -58,7 +62,9 @@ public class AdminUserController {
         AppUser user = new AppUser();
         AuthController.setEmail(users, user, request.email());
         user.rename(request.username().trim());
-        user.setPasswordHash(passwordEncoder.encode(request.password()));
+        if (request.password() != null && !request.password().isBlank()) {
+            user.setPasswordHash(passwordEncoder.encode(request.password()));
+        }
         user.setAdmin(request.admin());
         // Added here, a user starts in a family of their own; family members are added with invite links.
         return UserDto.of(familyService.startFamily(user));

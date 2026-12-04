@@ -102,6 +102,8 @@ jobs:
           MAIL_PORT: ${{ vars.MAIL_PORT }}
           MAIL_FROM: ${{ vars.MAIL_FROM }}
           APP_TIME_ZONE: ${{ vars.APP_TIME_ZONE }}
+          # Google sign-in (optional): the OAuth Web client ID. Not a secret; blank = no Google button
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           # Lets Cloud Scheduler run the hourly jobs (automatic meal pick, reminders)
           JOB_TOKEN: ${{ secrets.JOB_TOKEN }}
           EXTRA_CORS_ORIGINS: ${{ vars.CORS_ALLOWED_ORIGINS }}
@@ -140,7 +142,7 @@ jobs:
               "MAIL_PASSWORD": os.environ.get("MAIL_PASSWORD", ""),
           }
           # Optional settings: left out when unset, so the API's defaults apply
-          for k in ("MAIL_HOST", "MAIL_PORT", "MAIL_FROM", "APP_TIME_ZONE"):
+          for k in ("MAIL_HOST", "MAIL_PORT", "MAIL_FROM", "APP_TIME_ZONE", "GOOGLE_CLIENT_ID"):
               if os.environ.get(k):
                   env[k] = os.environ[k]
           with open("/tmp/api-env.yaml", "w") as f:
