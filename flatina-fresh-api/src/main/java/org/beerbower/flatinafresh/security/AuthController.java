@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.beerbower.flatinafresh.family.FamilyService;
+import org.beerbower.flatinafresh.settings.SettingsService;
 import org.beerbower.flatinafresh.user.AppUser;
 import org.beerbower.flatinafresh.user.AppUserRepository;
 import org.springframework.http.HttpStatus;
@@ -27,6 +28,7 @@ public class AuthController {
     private final JwtService jwtService;
     private final FamilyService familyService;
     private final GoogleTokenVerifier google;
+    private final SettingsService settings;
 
     /** {@code email} is the email address; accounts made before emails may give their username there instead. */
     public record LoginRequest(String email, String username, @NotBlank String password) {
@@ -62,13 +64,48 @@ public class AuthController {
         return LoginResponse.of(jwtService, user);
     }
 
-    /** What the sign-in page offers: the Google client ID, or null when Google sign-in is off. */
-    public record AuthConfig(String googleClientId) {
+    /**
+     * What the sign-in page offers: the Google client ID (null when Google sign-in is off), and whether anyone may
+     * make an account there (open sign-up, which an app admin turns on; otherwise accounts come from invites).
+     */
+    public record AuthConfig(String googleClientId, boolean openSignup) {
     }
 
     @GetMapping("/config")
     public AuthConfig config() {
-        return new AuthConfig(google.clientId());
+        return new AuthConfig(google.clientId(), settings.openSignup());
+    }
+
+    public record SignupRequest(@NotBlank @Email @Size(max = 254) String email, @NotBlank @Size(max = 100) String username,
+                                @NotBlank @Size(min = 8) String password) {
+    }
+
+    /** Open sign-up (only while an app admin has it on): makes an independent account and signs it in. */
+    @PostMapping("/signup")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
+    public LoginResponse signup(@Valid @RequestBody SignupRequest request) {
+        requireOpenSignup();
+        AppUser user = new AppUser();
+        setEmail(users, user, request.email());
+        user.rename(request.username().trim());
+        user.setPasswordHash(passwordEncoder.encode(request.password()));
+        return LoginResponse.of(jwtService, familyService.startFamily(user));
+    }
+
+    private void requireOpenSignup() {
+        if (!settings.openSignup()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Flatina Fresh is invite-only for now. Ask someone who uses it for an invite.");
+        }
+    }
+
+    /** The name for a Google account: the one typed, else Google's name, else the start of the email. */
+    public static String nameFor(String typed, GoogleTokenVerifier.GoogleUser g) {
+        String name = typed != null && !typed.isBlank() ? typed
+                : g.name() != null && !g.name().isBlank() ? g.name() : g.email().substring(0, g.email().indexOf('@'));
+        name = name.trim();
+        return name.length() > 100 ? name.substring(0, 100) : name;
     }
 
     /** {@code credential} is the ID token from Google's sign-in button. */
@@ -77,18 +114,24 @@ public class AuthController {
 
     /**
      * Signs in with Google. The Google account's verified email finds the account (the same one a password signs in
-     * to), and the Google account is remembered on it from then on. Google never creates an account here: accounts
-     * come from an admin or a family invite.
+     * to), and the Google account is remembered on it from then on. Google only creates an account here while open
+     * sign-up is on; otherwise accounts come from invites (or an app admin).
      */
     @PostMapping("/google")
     @Transactional
     public LoginResponse google(@Valid @RequestBody GoogleLoginRequest request) {
         GoogleTokenVerifier.GoogleUser g = google.requireVerified(request.credential());
-        AppUser user = users.findByGoogleSubject(g.subject())
-                .or(() -> users.findByEmail(AppUser.normalizeEmail(g.email())))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
-                        "No Flatina Fresh account uses " + g.email()
-                                + ". Ask someone in your family for an invite link."));
+        Optional<AppUser> found = users.findByGoogleSubject(g.subject())
+                .or(() -> users.findByEmail(AppUser.normalizeEmail(g.email())));
+        if (found.isEmpty() && settings.openSignup()) {
+            AppUser created = new AppUser();
+            setEmail(users, created, g.email());
+            created.rename(nameFor(null, g));
+            created.setGoogleSubject(g.subject());
+            return LoginResponse.of(jwtService, familyService.startFamily(created));
+        }
+        AppUser user = found.orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "No Flatina Fresh account uses " + g.email() + ". It's invite-only: ask someone who uses it for an invite."));
         if (user.getGoogleSubject() == null) {
             user.setGoogleSubject(g.subject());
             users.save(user);

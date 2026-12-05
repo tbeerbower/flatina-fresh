@@ -5,6 +5,8 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import org.beerbower.flatinafresh.family.Family;
+import org.beerbower.flatinafresh.family.FamilyRepository;
 import org.beerbower.flatinafresh.family.FamilyService;
 import org.beerbower.flatinafresh.security.AuthController;
 import org.springframework.http.HttpStatus;
@@ -17,8 +19,11 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
-/** Admin-only user management: list, add, change name/email/password/admin flag, remove. */
+/** App admin user management: list, add, change name/email/password/admin flag, take out of a family, remove. */
 @RestController
 @RequestMapping("/api/admin/users")
 @RequiredArgsConstructor
@@ -26,13 +31,21 @@ public class AdminUserController {
     private final AppUserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final FamilyService familyService;
+    private final FamilyRepository families;
 
+    /** {@code familyName} is null for an independent member. */
     public record UserDto(Long id, String username, String displayName, String email, boolean admin,
-                          LocalDateTime createdAt, boolean hasPassword, boolean googleLinked) {
-        static UserDto of(AppUser u) {
+                          LocalDateTime createdAt, boolean hasPassword, boolean googleLinked, String familyName,
+                          boolean familyAdmin) {
+        static UserDto of(AppUser u, Family family) {
             return new UserDto(u.getId(), u.getUsername(), u.name(), u.getEmail(), u.isAdmin(), u.getCreatedAt(),
-                    u.hasPassword(), u.getGoogleSubject() != null);
+                    u.hasPassword(), u.getGoogleSubject() != null, family == null ? null : family.getName(),
+                    family != null && u.getId().equals(family.getAdminId()));
         }
+    }
+
+    private UserDto dto(AppUser u) {
+        return UserDto.of(u, familyService.realFamily(u));
     }
 
     /**
@@ -50,9 +63,11 @@ public class AdminUserController {
 
     @GetMapping
     public List<UserDto> list() {
+        Map<Long, Family> byId = families.findAll().stream().filter(f -> !f.isPersonal())
+                .collect(Collectors.toMap(Family::getId, Function.identity()));
         return users.findAll().stream()
                 .sorted(Comparator.comparing(u -> u.name().toLowerCase()))
-                .map(UserDto::of).toList();
+                .map(u -> UserDto.of(u, byId.get(u.getFamilyId()))).toList();
     }
 
     @PostMapping
@@ -66,8 +81,8 @@ public class AdminUserController {
             user.setPasswordHash(passwordEncoder.encode(request.password()));
         }
         user.setAdmin(request.admin());
-        // Added here, a user starts in a family of their own; family members are added with invite links.
-        return UserDto.of(familyService.startFamily(user));
+        // Added here, a user starts independent (in no family); people join families with invites.
+        return dto(familyService.startFamily(user));
     }
 
     @PutMapping("/{id}")
@@ -90,7 +105,16 @@ public class AdminUserController {
         if (request.password() != null && !request.password().isBlank()) {
             user.setPasswordHash(passwordEncoder.encode(request.password()));
         }
-        return UserDto.of(user);
+        return dto(user);
+    }
+
+    /** Takes someone out of their family, back to their own plan. */
+    @PostMapping("/{id}/leave-family")
+    @Transactional
+    public UserDto leaveFamily(@PathVariable Long id) {
+        AppUser user = find(id);
+        familyService.leave(user);
+        return dto(user);
     }
 
     @DeleteMapping("/{id}")
@@ -101,9 +125,7 @@ public class AdminUserController {
         if (user.getId().equals(FamilyService.userId(authentication))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You can't remove your own account");
         }
-        users.delete(user);
-        users.flush();
-        familyService.deleteIfEmpty(user.getFamilyId());
+        familyService.deleteAccount(user);
     }
 
     private AppUser find(Long id) {

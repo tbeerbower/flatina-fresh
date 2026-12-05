@@ -255,19 +255,37 @@ class ApiIntegrationTest {
                 soupId = n.get("id").asLong();
             }
         }
-        long entryId = json.readTree(mvc.perform(post("/api/plan").header("Authorization", "Bearer " + token)
+        // A host, independent at first, starts a family
+        mvc.perform(post("/api/admin/users").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"family-host@example.com\",\"username\":\"Host\",\"password\":\"host-pass\"}"))
+                .andExpect(status().isCreated());
+        String host = loginAs("family-host@example.com", "host-pass");
+        assertThat(getJson("/api/family", host).get("independent").asBoolean()).isTrue();
+        mvc.perform(post("/api/invitations").header("Authorization", "Bearer " + host)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"spouse@example.com\",\"family\":true}"))
+                .andExpect(status().isBadRequest()); // no family to invite to yet
+        mvc.perform(post("/api/family").header("Authorization", "Bearer " + host)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Host's family\"}"))
+                .andExpect(status().isCreated());
+        long entryId = json.readTree(mvc.perform(post("/api/plan").header("Authorization", "Bearer " + host)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"date\":\"2027-01-04\",\"recipeId\":" + soupId + "}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
 
         // Invite link: anyone with it can see the family's name and create an account in it, once
-        JsonNode invite = json.readTree(mvc.perform(post("/api/family/invites").header("Authorization", "Bearer " + token))
+        JsonNode invite = json.readTree(mvc.perform(post("/api/invitations").header("Authorization", "Bearer " + host)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"Spouse@Example.com\",\"family\":true}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        assertThat(invite.get("email").asText()).isEqualTo("spouse@example.com");
+        assertThat(invite.get("emailed").asBoolean()).isFalse(); // no mail server in tests
         String link = "/api/invites/" + invite.get("token").asText();
-        assertThat(getJson("/api/family", token).get("invites")).hasSize(1);
+        assertThat(getJson("/api/family", host).get("invites")).hasSize(1);
         JsonNode info = json.readTree(mvc.perform(get(link)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
-        assertThat(info.get("familyName").asText()).isEqualTo("admin's family");
+        assertThat(info.get("familyName").asText()).isEqualTo("Host's family");
+        assertThat(info.get("kind").asText()).isEqualTo("FAMILY");
+        assertThat(info.get("accountExists").asBoolean()).isFalse();
         mvc.perform(post(link + "/accept").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"spouse\",\"password\":\"spouse-pass\"}"))
                 .andExpect(status().isBadRequest()); // email is required
@@ -286,6 +304,8 @@ class ApiIntegrationTest {
         JsonNode family = getJson("/api/family", spouse);
         assertThat(family.get("members")).hasSize(2);
         assertThat(family.get("invites")).isEmpty();
+        assertThat(family.get("youAreAdmin").asBoolean()).isFalse();
+        assertThat(family.get("members").get(0).get("admin").asBoolean()).isTrue(); // the host, most senior
 
         // The new member sees and changes the same plan, but not past weeks (today is 2026-11-26)
         assertThat(getJson("/api/plan?start=2027-01-04&end=2027-01-10", spouse)).hasSize(1);
@@ -305,7 +325,7 @@ class ApiIntegrationTest {
                         .content("{\"email\":\"neighbor@example.com\",\"username\":\"spouse\",\"password\":\"neighbor-pass\",\"admin\":false}"))
                 .andExpect(status().isCreated()); // names needn't be unique
         String neighbor = loginAs("neighbor@example.com", "neighbor-pass");
-        mvc.perform(post("/api/products").header("Authorization", "Bearer " + token)
+        mvc.perform(post("/api/products").header("Authorization", "Bearer " + host)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"ingredientName\":\"Family Broth\",\"brand\":\"Ours\",\"staple\":true}"))
                 .andExpect(status().isOk());
@@ -313,21 +333,23 @@ class ApiIntegrationTest {
             assertThat(p.get("ingredientName").asText()).isNotEqualTo("Family Broth");
         }
         assertThat(getJson("/api/plan?start=2027-01-04&end=2027-01-10", neighbor)).isEmpty();
-        assertThat(getJson("/api/family", neighbor).get("members")).hasSize(1);
+        assertThat(getJson("/api/family", neighbor).get("independent").asBoolean()).isTrue();
         mvc.perform(delete("/api/plan/" + entryId).header("Authorization", "Bearer " + neighbor))
                 .andExpect(status().isNotFound());
 
-        // Removing a member moves them to a family of their own
+        // Only the family admin removes members; a removed member goes back to a plan of their own
         long spouseId = 0;
         for (JsonNode m : family.get("members")) {
             if (m.get("username").asText().equals("spouse")) {
                 spouseId = m.get("id").asLong();
             }
         }
-        mvc.perform(delete("/api/family/members/" + spouseId).header("Authorization", "Bearer " + token))
-                .andExpect(status().isNoContent());
+        mvc.perform(delete("/api/family/members/" + spouseId).header("Authorization", "Bearer " + spouse))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete("/api/family/members/" + spouseId).header("Authorization", "Bearer " + host))
+                .andExpect(status().isOk());
         assertThat(getJson("/api/plan?start=2027-01-04&end=2027-01-10", spouse)).isEmpty();
-        assertThat(getJson("/api/plan?start=2027-01-04&end=2027-01-10", token)).hasSize(1);
+        assertThat(getJson("/api/plan?start=2027-01-04&end=2027-01-10", host)).hasSize(1);
     }
 
     @Test
@@ -357,7 +379,8 @@ class ApiIntegrationTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(me.get("email").asText()).isEqualTo("old.timer@example.com");
         assertThat(me.get("displayName").asText()).isEqualTo("Oldie");
-        assertThat(getJson("/api/family", legacyToken).get("name").asText()).isEqualTo("Oldie's family");
+        assertThat(getJson("/api/family", legacyToken).get("members").get(0).get("displayName").asText())
+                .isEqualTo("Oldie");
 
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"oldtimer\",\"password\":\"oldtimer-pass\"}"))

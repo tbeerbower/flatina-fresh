@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { api, errorMessage, imageUrl } from '../api'
+import { api, auth, errorMessage, imageUrl } from '../api'
 import { formatAmount } from '../format'
 import { addDays, weekLabel, weekStart } from '../dates'
 import AuthImage from '../components/AuthImage.vue'
@@ -26,7 +26,16 @@ const myComment = ref('')
 const savingRating = ref(false)
 const ratingSaved = ref('')
 
+const shared = ref('')
+
 const protein = computed(() => recipe.value && proteinInfo(recipe.value.protein))
+const visibilityText = computed(() => {
+  const r = recipe.value
+  const by = r.ownerName ? ` Added by ${r.ownerName}.` : ''
+  if (r.visibility === 'GLOBAL') return { title: '🌎 Everyone', detail: `Every Flatina Fresh member sees this recipe; only app admins change it.${by}` }
+  if (r.visibility === 'FAMILY') return { title: '👪 Family', detail: `Only your family sees this recipe, and anyone in it can change it.${by}` }
+  return { title: '🔒 Just me', detail: r.canEdit ? 'Only you see this recipe, unless you share it or put it on your plan.' : `A private recipe that's on your plan.${by}` }
+})
 const boxItems = computed(() => (recipe.value ? recipe.value.ingredients.filter((i) => !i.pantry) : []))
 const pantryItems = computed(() => (recipe.value ? recipe.value.ingredients.filter((i) => i.pantry) : []))
 const noteLines = computed(() => (recipe.value && recipe.value.notes ? recipe.value.notes.split('\n').filter(Boolean) : []))
@@ -116,6 +125,32 @@ async function remove() {
   }
 }
 
+async function share(to) {
+  const question = to === 'FAMILY'
+    ? 'Share this recipe with your family? Everyone in it will see and be able to change it, and it stays with the family if you leave.'
+    : auth.user && auth.user.admin
+      ? 'Share this recipe with everyone? From then on only app admins can change or delete it.'
+      : 'Ask an app admin to share this recipe with everyone? Once shared, only app admins can change or delete it.'
+  if (!window.confirm(question)) return
+  error.value = ''
+  try {
+    recipe.value = (await api.post(`/api/recipes/${recipe.value.id}/share`, { to })).data
+    shared.value = to === 'FAMILY' ? 'Shared with your family.'
+      : recipe.value.visibility === 'GLOBAL' ? 'Shared with everyone.' : 'Sent to the app admins.'
+  } catch (e) {
+    error.value = errorMessage(e)
+  }
+}
+
+async function withdraw() {
+  try {
+    recipe.value = (await api.delete(`/api/recipes/${recipe.value.id}/share`)).data
+    shared.value = ''
+  } catch (e) {
+    error.value = errorMessage(e)
+  }
+}
+
 async function zoom(imageId) {
   zoomed.value = await imageUrl(recipe.value.id, imageId)
 }
@@ -145,10 +180,25 @@ async function zoom(imageId) {
           <span v-for="t in recipe.tags.split(',')" :key="t" class="pill">{{ t.trim() }}</span>
         </div>
       </div>
-      <div class="actions no-print">
-        <router-link :to="`/recipes/${recipe.id}/edit`" class="button">Edit</router-link>
-        <button class="danger" @click="remove">Delete</button>
+      <div v-if="recipe.canEdit || recipe.canDelete" class="actions no-print">
+        <router-link v-if="recipe.canEdit" :to="`/recipes/${recipe.id}/edit`" class="button">Edit</router-link>
+        <button v-if="recipe.canDelete" class="danger" @click="remove">Delete</button>
       </div>
+    </div>
+
+    <div class="card no-print share-box" style="margin: 0 0 1rem">
+      <div><strong>{{ visibilityText.title }}</strong> <span class="muted small">{{ visibilityText.detail }}</span></div>
+      <p v-if="recipe.globalRequested" class="small" style="margin: 0.4rem 0 0">
+        Waiting for an app admin to share it with everyone.
+        <button v-if="recipe.canEdit || recipe.visibility !== 'GLOBAL'" class="link" @click="withdraw">Withdraw the request</button>
+      </p>
+      <div v-if="recipe.canShareWithFamily || recipe.canShareGlobally" class="actions">
+        <button v-if="recipe.canShareWithFamily" class="small" @click="share('FAMILY')">Share with my family</button>
+        <button v-if="recipe.canShareGlobally" class="small" @click="share('GLOBAL')">
+          {{ auth.user && auth.user.admin ? 'Share with everyone' : 'Ask to share with everyone' }}
+        </button>
+      </div>
+      <p v-if="shared" class="muted small" style="margin: 0.4rem 0 0">{{ shared }}</p>
     </div>
 
     <div class="card no-print" style="margin-bottom: 1rem">

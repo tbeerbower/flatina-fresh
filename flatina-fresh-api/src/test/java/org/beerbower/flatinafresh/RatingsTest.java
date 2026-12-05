@@ -66,8 +66,7 @@ class RatingsTest {
         } finally {
             // Other tests count the admin's family members
             users.deleteById(pat.getId());
-            users.deleteById(sam.getId());
-            familyService.deleteIfEmpty(sam.getFamilyId());
+            familyService.deleteAccount(users.findById(sam.getId()).orElseThrow());
         }
     }
 

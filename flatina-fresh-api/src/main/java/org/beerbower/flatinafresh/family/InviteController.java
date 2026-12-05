@@ -11,6 +11,7 @@ import org.beerbower.flatinafresh.security.JwtService;
 import org.beerbower.flatinafresh.user.AppUser;
 import org.beerbower.flatinafresh.user.AppUserRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -19,14 +20,19 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 
 /**
- * Public endpoints behind an invite link: see which family it is for, then create an account in that family.
- * The token is the only credential, so it is single use and expires.
+ * Behind an invite link. Anyone with the link can see what it is for and make an account from it (the token is the
+ * credential, so it is single use and expires). Someone who already has an account signs in and accepts a family
+ * invite with {@code /join}, or turns one sent to their email down with {@code /decline}.
+ * <p>
+ * The new account's email need not be the one the invite was sent to (people often have several, and a Google account
+ * may use another), since only the person the link was sent to has it. An email that already has an account can't
+ * make a second one: they sign in and accept instead.
  */
 @RestController
 @RequestMapping("/api/invites")
 @RequiredArgsConstructor
 public class InviteController {
-    private final FamilyInviteRepository invites;
+    private final InviteService inviteService;
     private final FamilyRepository families;
     private final AppUserRepository users;
     private final FamilyService familyService;
@@ -34,7 +40,24 @@ public class InviteController {
     private final JwtService jwtService;
     private final GoogleTokenVerifier google;
 
-    public record InviteInfo(String familyName, String invitedBy, LocalDateTime expiresAt) {
+    /**
+     * {@code kind} is FAMILY or INDEPENDENT ({@code familyName} null). {@code accountExists}: the invited email already
+     * has an account, so they should sign in to accept.
+     */
+    public record InviteInfo(String kind, String familyName, String invitedBy, String email, boolean accountExists,
+                             LocalDateTime expiresAt) {
+    }
+
+    @GetMapping("/{token}")
+    @Transactional(readOnly = true)
+    public InviteInfo get(@PathVariable String token) {
+        FamilyInvite invite = inviteService.open(token);
+        String familyName = invite.getFamilyId() == null ? null
+                : families.findById(invite.getFamilyId()).map(Family::getName).orElse(null);
+        String invitedBy = invite.getCreatedBy() == null ? null
+                : users.findById(invite.getCreatedBy()).map(AppUser::name).orElse(null);
+        return new InviteInfo(invite.getKind(), familyName, invitedBy, invite.getEmail(),
+                invite.getEmail() != null && users.existsByEmail(invite.getEmail()), invite.getExpiresAt());
     }
 
     /** {@code username} is the name the app calls them; they sign in with {@code email}. */
@@ -42,70 +65,73 @@ public class InviteController {
                                 @NotBlank @Size(min = 8) String password) {
     }
 
-    @GetMapping("/{token}")
-    @Transactional(readOnly = true)
-    public InviteInfo get(@PathVariable String token) {
-        FamilyInvite invite = open(token);
-        Family family = families.findById(invite.getFamilyId()).orElseThrow(this::gone);
-        String invitedBy = invite.getCreatedBy() == null ? null
-                : users.findById(invite.getCreatedBy()).map(FamilyController::name).orElse(null);
-        return new InviteInfo(family.getName(), invitedBy, invite.getExpiresAt());
-    }
-
-    /** Creates the account in the invite's family and signs it in. */
+    /** Creates the account (in the invite's family, or independent) and signs it in. */
     @PostMapping("/{token}/accept")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
     public AuthController.LoginResponse accept(@PathVariable String token, @Valid @RequestBody AcceptRequest request) {
-        FamilyInvite invite = open(token);
+        FamilyInvite invite = inviteService.open(token);
+        if (users.existsByEmail(AppUser.normalizeEmail(request.email()))) {
+            throw alreadyHasAccount(request.email(), invite);
+        }
         AppUser user = new AppUser();
         AuthController.setEmail(users, user, request.email());
         user.rename(request.username().trim());
         user.setPasswordHash(passwordEncoder.encode(request.password()));
-        return join(invite, user);
+        return create(invite, user);
     }
 
     /** {@code credential} is the ID token from Google's sign-in button; {@code username} defaults to the Google name. */
     public record AcceptWithGoogleRequest(@NotBlank String credential, @Size(max = 100) String username) {
     }
 
-    /** Creates the account with Google (its verified email, no password) in the invite's family and signs it in. */
+    /** Creates the account with Google (its verified email, no password) and signs it in. */
     @PostMapping("/{token}/accept-google")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
     public AuthController.LoginResponse acceptWithGoogle(@PathVariable String token,
                                                          @Valid @RequestBody AcceptWithGoogleRequest request) {
-        FamilyInvite invite = open(token);
+        FamilyInvite invite = inviteService.open(token);
         GoogleTokenVerifier.GoogleUser g = google.requireVerified(request.credential());
         if (users.findByGoogleSubject(g.subject()).isPresent() || users.existsByEmail(AppUser.normalizeEmail(g.email()))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "You already have an account with " + g.email() + ". Sign in with Google instead.");
+            throw alreadyHasAccount(g.email(), invite);
         }
         AppUser user = new AppUser();
         AuthController.setEmail(users, user, g.email());
-        String name = request.username() != null && !request.username().isBlank() ? request.username()
-                : g.name() != null && !g.name().isBlank() ? g.name() : g.email().substring(0, g.email().indexOf('@'));
-        user.rename(name.trim().length() > 100 ? name.trim().substring(0, 100) : name.trim());
+        user.rename(AuthController.nameFor(request.username(), g));
         user.setGoogleSubject(g.subject());
-        return join(invite, user);
+        return create(invite, user);
     }
 
-    private AuthController.LoginResponse join(FamilyInvite invite, AppUser user) {
-        user.setFamilyId(invite.getFamilyId());
-        user = users.save(user);
-        invite.setUsedAt(LocalDateTime.now(familyService.clock()));
-        invite.setUsedBy(user.getId());
+    /** A signed-in member accepts a family invite: they join that family, leaving the one they're in. */
+    @PostMapping("/{token}/join")
+    @Transactional
+    public AuthController.UserDto join(@PathVariable String token, Authentication authentication) {
+        AppUser me = familyService.currentUser(authentication);
+        inviteService.join(me, token);
+        return AuthController.UserDto.of(me);
+    }
+
+    /** A signed-in member turns down a family invite sent to their email. */
+    @PostMapping("/{token}/decline")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void decline(@PathVariable String token, Authentication authentication) {
+        inviteService.decline(familyService.currentUser(authentication), token);
+    }
+
+    private AuthController.LoginResponse create(FamilyInvite invite, AppUser user) {
+        user = familyService.startFamily(user);
+        if (invite.isFamilyInvite()) {
+            familyService.join(user, invite.getFamilyId());
+        }
+        inviteService.markUsed(invite, user);
         return AuthController.LoginResponse.of(jwtService, user);
     }
 
-    private FamilyInvite open(String token) {
-        return invites.findByToken(token)
-                .filter(i -> i.isOpen(LocalDateTime.now(familyService.clock())))
-                .orElseThrow(this::gone);
-    }
-
-    private ResponseStatusException gone() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND,
-                "This invite link has expired or was already used. Ask for a new one.");
+    private static ResponseStatusException alreadyHasAccount(String email, FamilyInvite invite) {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "There's already an account for " + email + ". "
+                + (invite.isFamilyInvite() ? "Sign in with it, then open this link again to join."
+                : "Sign in with it instead."));
     }
 }

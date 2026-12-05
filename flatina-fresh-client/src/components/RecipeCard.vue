@@ -14,6 +14,8 @@ const coverId = computed(() => props.recipe.coverImageId)
 const recipeId = computed(() => props.recipe.recipeId || props.recipe.id)
 const title = computed(() => props.recipe.recipeTitle || props.recipe.title)
 const subtitle = computed(() => props.recipe.recipeSubtitle ?? props.recipe.subtitle)
+// Recipes everyone sees carry no badge; family and private ones say so
+const visibility = computed(() => ({ FAMILY: '👪 Family', PRIVATE: '🔒 Just me' })[props.recipe.visibility] || null)
 const ratingText = computed(() => Number(props.recipe.rating).toFixed(1))
 const ratingTitle = computed(() => {
   const r = props.recipe
@@ -30,6 +32,7 @@ const ratingTitle = computed(() => {
         <AuthImage v-if="coverId" :recipe-id="recipeId" :image-id="coverId" :alt="title" />
         <span v-if="protein" class="protein-badge">{{ protein.icon }} {{ protein.label }}</span>
         <span v-if="recipe.calories && recipe.calories <= LOW_CALORIE" class="lowcal-badge">Low cal</span>
+        <span v-if="visibility" class="visibility-badge">{{ visibility }}</span>
       </div>
       <div class="body">
         <div class="title">{{ title }}</div>

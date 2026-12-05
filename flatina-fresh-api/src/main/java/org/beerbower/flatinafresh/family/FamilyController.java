@@ -2,6 +2,7 @@ package org.beerbower.flatinafresh.family;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.beerbower.flatinafresh.user.AppUser;
@@ -12,38 +13,38 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.security.SecureRandom;
 import java.time.LocalDateTime;
-import java.util.Base64;
 import java.util.List;
-import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
-/** The signed-in user's family: its members, its name, and invite links for new members. */
+/**
+ * The signed-in user's family: its members and open invites; starting one (for an independent member), leaving it,
+ * and, for the family admin, renaming it, removing members and handing the admin role on.
+ */
 @RestController
 @RequestMapping("/api/family")
 @RequiredArgsConstructor
 public class FamilyController {
-    static final int INVITE_DAYS = 7;
-    private static final SecureRandom RANDOM = new SecureRandom();
-
     private final FamilyService familyService;
-    private final FamilyRepository families;
-    private final FamilyInviteRepository invites;
+    private final InviteService inviteService;
+    private final InvitationsController invitations;
     private final AppUserRepository users;
 
-    public record MemberDto(Long id, String username, String displayName, String email, boolean you) {
+    public record MemberDto(Long id, String username, String displayName, String email, boolean you, boolean admin,
+                            LocalDateTime joinedAt) {
     }
 
-    public record InviteDto(Long id, String token, String createdBy, LocalDateTime createdAt,
-                            LocalDateTime expiresAt) {
+    /**
+     * {@code independent} is true when the user is in no family: then id and name are null, members is just them,
+     * and there are no invites. Members are listed most senior first.
+     */
+    public record FamilyDto(Long id, String name, boolean independent, boolean youAreAdmin, List<MemberDto> members,
+                            List<InviteDto> invites) {
     }
 
-    public record FamilyDto(Long id, String name, List<MemberDto> members, List<InviteDto> invites) {
+    public record NameRequest(@NotBlank @Size(max = 200) String name) {
     }
 
-    public record RenameRequest(@NotBlank @Size(max = 200) String name) {
+    public record AdminRequest(@NotNull Long userId) {
     }
 
     @GetMapping
@@ -52,84 +53,85 @@ public class FamilyController {
         return dto(familyService.currentUser(authentication));
     }
 
-    @PutMapping
+    /** An independent member starts a family and becomes its admin. */
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
     @Transactional
-    public FamilyDto rename(Authentication authentication, @Valid @RequestBody RenameRequest request) {
+    public FamilyDto create(Authentication authentication, @Valid @RequestBody NameRequest request) {
         AppUser me = familyService.currentUser(authentication);
-        family(me).setName(request.name().trim());
+        familyService.createFamily(me, request.name());
         return dto(me);
     }
 
-    /** A new single-use invite link, good for {@value #INVITE_DAYS} days. */
-    @PostMapping("/invites")
-    @ResponseStatus(HttpStatus.CREATED)
+    @PutMapping
     @Transactional
-    public InviteDto invite(Authentication authentication) {
+    public FamilyDto rename(Authentication authentication, @Valid @RequestBody NameRequest request) {
         AppUser me = familyService.currentUser(authentication);
-        LocalDateTime now = LocalDateTime.now(familyService.clock());
-        FamilyInvite invite = new FamilyInvite();
-        invite.setFamilyId(me.getFamilyId());
-        invite.setToken(newToken());
-        invite.setCreatedBy(me.getId());
-        invite.setCreatedAt(now);
-        invite.setExpiresAt(now.plusDays(INVITE_DAYS));
-        invite = invites.save(invite);
-        return new InviteDto(invite.getId(), invite.getToken(), name(me), invite.getCreatedAt(), invite.getExpiresAt());
+        managed(me).setName(request.name().trim());
+        return dto(me);
     }
 
-    @DeleteMapping("/invites/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
+    /** Leave the family, back to your own plan. */
+    @PostMapping("/leave")
     @Transactional
-    public void revoke(Authentication authentication, @PathVariable Long id) {
-        Long familyId = familyService.currentFamilyId(authentication);
-        FamilyInvite invite = invites.findById(id)
-                .filter(i -> i.getFamilyId().equals(familyId))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Invite not found"));
-        invites.delete(invite);
+    public FamilyDto leave(Authentication authentication) {
+        AppUser me = familyService.currentUser(authentication);
+        familyService.leave(me);
+        return dto(me);
     }
 
-    /** Takes someone out of the family. They keep their account, in a new family of their own. */
+    /** Family admin: hand the role to another member. */
+    @PutMapping("/admin")
+    @Transactional
+    public FamilyDto transferAdmin(Authentication authentication, @Valid @RequestBody AdminRequest request) {
+        AppUser me = familyService.currentUser(authentication);
+        Family family = managed(me);
+        familyService.transferAdmin(family, member(family, request.userId()));
+        return dto(me);
+    }
+
+    /** Family admin: take someone out of the family. They keep their account, back on their own plan. */
     @DeleteMapping("/members/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
-    public void removeMember(Authentication authentication, @PathVariable Long id) {
+    public FamilyDto removeMember(Authentication authentication, @PathVariable Long id) {
         AppUser me = familyService.currentUser(authentication);
-        AppUser member = users.findById(id)
-                .filter(u -> u.getFamilyId().equals(me.getFamilyId()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Not in your family"));
-        if (member.getId().equals(me.getId())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You can't remove yourself");
+        Family family = managed(me);
+        if (id.equals(me.getId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "To leave the family, use Leave family");
         }
-        familyService.moveToOwnFamily(member);
+        familyService.leave(member(family, id));
+        return dto(me);
     }
 
     private FamilyDto dto(AppUser me) {
-        Family family = family(me);
-        List<AppUser> members = users.findByFamilyIdOrderByCreatedAt(family.getId());
-        Map<Long, AppUser> byId = members.stream().collect(Collectors.toMap(AppUser::getId, Function.identity()));
-        List<InviteDto> open = invites.findByFamilyIdAndUsedAtIsNullAndExpiresAtAfterOrderByCreatedAt(
-                        family.getId(), LocalDateTime.now(familyService.clock())).stream()
-                .map(i -> new InviteDto(i.getId(), i.getToken(),
-                        i.getCreatedBy() != null && byId.containsKey(i.getCreatedBy()) ? name(byId.get(i.getCreatedBy())) : null,
-                        i.getCreatedAt(), i.getExpiresAt()))
-                .toList();
-        return new FamilyDto(family.getId(), family.getName(),
-                members.stream().map(u -> new MemberDto(u.getId(), u.getUsername(), name(u), u.getEmail(),
-                        u.getId().equals(me.getId()))).toList(),
-                open);
+        Family family = familyService.realFamily(me);
+        if (family == null) {
+            return new FamilyDto(null, null, true, false,
+                    List.of(new MemberDto(me.getId(), me.getUsername(), me.name(), me.getEmail(), true, false,
+                            me.getFamilyJoinedAt())), List.of());
+        }
+        List<AppUser> members = familyService.members(family.getId());
+        return new FamilyDto(family.getId(), family.getName(), false, me.getId().equals(family.getAdminId()),
+                members.stream().map(u -> new MemberDto(u.getId(), u.getUsername(), u.name(), u.getEmail(),
+                        u.getId().equals(me.getId()), u.getId().equals(family.getAdminId()), u.getFamilyJoinedAt()))
+                        .toList(),
+                inviteService.forFamily(family.getId()).stream().map(i -> invitations.dto(i, null)).toList());
     }
 
-    private Family family(AppUser me) {
-        return families.findById(me.getFamilyId()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    /** The user's family, if they may run it (its admin, or an app admin in it). */
+    private Family managed(AppUser me) {
+        Family family = familyService.realFamily(me);
+        if (family == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You aren't in a family");
+        }
+        if (!familyService.canManage(me, family)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the family admin can do that");
+        }
+        return family;
     }
 
-    static String name(AppUser u) {
-        return u.name();
-    }
-
-    static String newToken() {
-        byte[] bytes = new byte[24];
-        RANDOM.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    private AppUser member(Family family, Long userId) {
+        return users.findById(userId).filter(u -> family.getId().equals(u.getFamilyId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Not in your family"));
     }
 }

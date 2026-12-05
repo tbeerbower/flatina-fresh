@@ -20,9 +20,25 @@ combined shopping list for the week.
   none from this week, each from a different category (beef, pork, poultry, seafood, veggie...). Change or clear
   them freely; a week is only picked for once, and skipped weeks never are.
 - **Sign-in**: email and password, or **Sign in with Google**. Google finds your account by its verified email, so
-  an account made with a Gmail address and a password works both ways. Google never creates accounts (those come
-  from an admin or a family invite), but an invite can be accepted with Google instead of a password.
-- **Admin**: add other users, reset passwords, and import recipe bundles.
+  an account made with a Gmail address and a password works both ways.
+- **Invite-only membership**: accounts come from invites. Any member can invite someone by email, either to make an
+  account of their own (an *independent* member, with their own plan, list and products) or, from a family, to join
+  that family. Someone who already has an account sees a family invite on their Family page and can switch families
+  (with a warning about what they leave). Invite links work once, expire after 7 days, are emailed when email is set
+  up (and can always be copied), and can be cancelled by the sender, the family admin or an app admin. Each person can
+  have 10 open invites and send 20 a day (app admins have no limit). An app admin can turn on **open sign-up**, which
+  lets anyone make an account from the sign-in page (off by default).
+- **Families**: one at a time. An independent member can start a family (their plan comes with them) and is its
+  **family admin**, who renames it, removes members and can hand the role on. If the admin leaves, the member who
+  joined earliest takes over. Joining a family puts your own plan away; leaving brings it back as you left it. When
+  the last member leaves, the family is deleted and its family recipes go back, private, to whoever added them.
+- **Recipe visibility**: recipes are for *everyone* (global), your *family*, or *just you*. New ones start private
+  (global for app admins). Share a private recipe with your family, or ask to share it with everyone, which an app
+  admin approves; only app admins change or delete global recipes. Anyone in a family can change its recipes. A recipe
+  on your family's plan can be opened by the whole family. Ratings and comments are only seen by people who can see
+  the recipe.
+- **Admin**: add users, reset passwords, take someone out of a family, approve recipes for everyone, turn open
+  sign-up on or off, and import recipe bundles (imported recipes are global).
 
 The stack mirrors RPOC: Spring Boot 3.5 (Java 21) + PostgreSQL + Flyway for the API, Vue 3 for the client,
 deployed to Cloud Run by GitHub Actions.

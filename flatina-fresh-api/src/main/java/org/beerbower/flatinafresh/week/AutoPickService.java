@@ -2,8 +2,7 @@ package org.beerbower.flatinafresh.week;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.beerbower.flatinafresh.family.Family;
-import org.beerbower.flatinafresh.family.FamilyRepository;
+import org.beerbower.flatinafresh.user.AppUserRepository;
 import org.beerbower.flatinafresh.plan.MealPlanEntry;
 import org.beerbower.flatinafresh.plan.MealPlanRepository;
 import org.beerbower.flatinafresh.rating.RatingService;
@@ -34,7 +33,7 @@ public class AutoPickService {
     /** The rating a recipe nobody has rated counts as, so new recipes still come up. */
     static final double NEUTRAL_RATING = 3.0;
 
-    private final FamilyRepository families;
+    private final AppUserRepository users;
     private final MealPlanRepository entries;
     private final RecipeRepository recipes;
     private final WeekService weekService;
@@ -54,9 +53,12 @@ public class AutoPickService {
         List<Recipe> all = recipes.findAll();
         Map<Long, Average> overall = ratings.averages();
         int picked = 0;
-        for (Family family : families.findAll()) {
-            Map<Long, Double> weights = weights(all, ratings.familyAverages(family.getId()), overall);
-            if (pickFor(family.getId(), thisWeek, nextWeek, all, weights, now)) {
+        // Families someone is in now: a personal plan hidden while its owner is in a family gets no picks
+        for (Long familyId : users.findCurrentFamilyIds()) {
+            List<Recipe> theirs = all.stream().filter(r -> Recipe.GLOBAL.equals(r.getVisibility())
+                    || (Recipe.FAMILY.equals(r.getVisibility()) && familyId.equals(r.getFamilyId()))).toList();
+            Map<Long, Double> weights = weights(theirs, ratings.familyAverages(familyId), overall);
+            if (pickFor(familyId, thisWeek, nextWeek, theirs, weights, now)) {
                 picked++;
             }
         }
