@@ -6,6 +6,8 @@ import org.beerbower.flatinafresh.family.Family;
 import org.beerbower.flatinafresh.family.FamilyRepository;
 import org.beerbower.flatinafresh.plan.MealPlanEntry;
 import org.beerbower.flatinafresh.plan.MealPlanRepository;
+import org.beerbower.flatinafresh.rating.RatingService;
+import org.beerbower.flatinafresh.rating.RatingService.Average;
 import org.beerbower.flatinafresh.recipe.Recipe;
 import org.beerbower.flatinafresh.recipe.RecipeRepository;
 import org.springframework.stereotype.Service;
@@ -14,11 +16,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
 
 /**
  * Once a week starts, a family with no meals picked for the following week gets {@value #MEALS} picked for them:
  * at random, none from the week before it, each from a different category (beef, pork, poultry, seafood, veggie...).
+ * Higher-rated recipes are more likely to be picked, but not certain: see {@link #weight}.
  * Each week is only looked at once, so meals the family then changes or clears are never re-picked, and skipped weeks
  * are left alone.
  */
@@ -27,11 +31,14 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class AutoPickService {
     static final int MEALS = 3;
+    /** The rating a recipe nobody has rated counts as, so new recipes still come up. */
+    static final double NEUTRAL_RATING = 3.0;
 
     private final FamilyRepository families;
     private final MealPlanRepository entries;
     private final RecipeRepository recipes;
     private final WeekService weekService;
+    private final RatingService ratings;
     private Random random = new Random();
 
     /** For tests: a seeded random. */
@@ -45,16 +52,19 @@ public class AutoPickService {
         LocalDate thisWeek = WeekService.monday(today);
         LocalDate nextWeek = thisWeek.plusWeeks(1);
         List<Recipe> all = recipes.findAll();
+        Map<Long, Average> overall = ratings.averages();
         int picked = 0;
         for (Family family : families.findAll()) {
-            if (pickFor(family.getId(), thisWeek, nextWeek, all, now)) {
+            Map<Long, Double> weights = weights(all, ratings.familyAverages(family.getId()), overall);
+            if (pickFor(family.getId(), thisWeek, nextWeek, all, weights, now)) {
                 picked++;
             }
         }
         return picked;
     }
 
-    boolean pickFor(Long familyId, LocalDate previousWeek, LocalDate week, List<Recipe> all, LocalDateTime now) {
+    boolean pickFor(Long familyId, LocalDate previousWeek, LocalDate week, List<Recipe> all,
+                    Map<Long, Double> weights, LocalDateTime now) {
         PlanWeek status = weekService.getOrCreate(familyId, week);
         if (status.getAutoPickCheckedAt() != null) {
             return false;
@@ -65,7 +75,7 @@ public class AutoPickService {
         }
         List<MealPlanEntry> previous = entries.findInRange(familyId, previousWeek, previousWeek.plusDays(6));
         Set<Long> recent = previous.stream().map(e -> e.getRecipe().getId()).collect(Collectors.toSet());
-        List<Recipe> chosen = choose(all.stream().filter(r -> !recent.contains(r.getId())).toList());
+        List<Recipe> chosen = choose(all.stream().filter(r -> !recent.contains(r.getId())).toList(), weights);
         if (chosen.isEmpty()) {
             return false;
         }
@@ -84,31 +94,69 @@ public class AutoPickService {
     }
 
     /**
-     * Up to {@value #MEALS} random recipes, each from a different category. If there are fewer categories than that,
-     * the rest come from categories already used, so the week still gets {@value #MEALS} meals when it can.
+     * How likely each recipe is to be picked, by recipe id. A recipe's rating is its family's average if anyone in the
+     * family rated it, else everyone's average, else {@value #NEUTRAL_RATING}; its weight is 2^(rating - 3), so a
+     * 5-star recipe is 4 times as likely as an unrated (or 3-star) one, and a 1-star recipe a quarter as likely.
      */
-    List<Recipe> choose(List<Recipe> candidates) {
+    static Map<Long, Double> weights(List<Recipe> all, Map<Long, Average> family, Map<Long, Average> overall) {
+        Map<Long, Double> weights = new HashMap<>();
+        for (Recipe r : all) {
+            Average a = family.getOrDefault(r.getId(), overall.get(r.getId()));
+            weights.put(r.getId(), weight(a == null ? NEUTRAL_RATING : a.stars()));
+        }
+        return weights;
+    }
+
+    static double weight(double rating) {
+        return Math.pow(2, rating - NEUTRAL_RATING);
+    }
+
+    /**
+     * Up to {@value #MEALS} random recipes, each from a different category, higher-weighted ones more likely. A
+     * category's chance is its recipes' average weight, so every category stays in the running however many recipes it
+     * has. If there are fewer categories than {@value #MEALS}, the rest come from categories already used, so the week
+     * still gets {@value #MEALS} meals when it can.
+     */
+    List<Recipe> choose(List<Recipe> candidates, Map<Long, Double> weights) {
+        ToDoubleFunction<Recipe> weightOf = r -> weights.getOrDefault(r.getId(), 1.0);
         Map<String, List<Recipe>> byCategory = new TreeMap<>();
         for (Recipe r : candidates) {
             byCategory.computeIfAbsent(category(r), k -> new ArrayList<>()).add(r);
         }
-        List<String> categories = new ArrayList<>(byCategory.keySet());
-        Collections.shuffle(categories, random);
+        Map<String, Double> categoryWeights = new TreeMap<>();
+        byCategory.forEach((c, list) ->
+                categoryWeights.put(c, list.stream().mapToDouble(weightOf).average().orElse(1.0)));
+        List<String> categories = new ArrayList<>(categoryWeights.keySet());
         List<Recipe> chosen = new ArrayList<>();
-        for (String c : categories) {
-            if (chosen.size() == MEALS) {
-                break;
-            }
-            List<Recipe> options = byCategory.get(c);
-            chosen.add(options.get(random.nextInt(options.size())));
+        while (chosen.size() < MEALS && !categories.isEmpty()) {
+            String c = pick(categories, categoryWeights::get);
+            categories.remove(c);
+            chosen.add(pick(byCategory.get(c), weightOf::applyAsDouble));
         }
-        if (chosen.size() < MEALS) {
-            List<Recipe> rest = new ArrayList<>(candidates);
-            rest.removeAll(chosen);
-            Collections.shuffle(rest, random);
-            chosen.addAll(rest.subList(0, Math.min(MEALS - chosen.size(), rest.size())));
+        List<Recipe> rest = new ArrayList<>(candidates);
+        rest.removeAll(chosen);
+        while (chosen.size() < MEALS && !rest.isEmpty()) {
+            Recipe r = pick(rest, weightOf::applyAsDouble);
+            rest.remove(r);
+            chosen.add(r);
         }
         return chosen;
+    }
+
+    /** One item at random, each as likely as its weight. */
+    private <T> T pick(List<T> items, java.util.function.Function<T, Double> weight) {
+        double total = 0;
+        for (T item : items) {
+            total += weight.apply(item);
+        }
+        double x = random.nextDouble() * total;
+        for (T item : items) {
+            x -= weight.apply(item);
+            if (x < 0) {
+                return item;
+            }
+        }
+        return items.get(items.size() - 1);
     }
 
     /** The recipe's category for variety: its protein, with chicken and turkey both counting as poultry. */

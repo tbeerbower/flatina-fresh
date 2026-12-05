@@ -24,7 +24,8 @@ public class RecipeController {
 
     @GetMapping
     public List<RecipeSummaryDto> list(@RequestParam(required = false) String q, Authentication authentication) {
-        return service.list(q, familyService.currentFamilyId(authentication));
+        var me = familyService.currentUser(authentication);
+        return service.list(q, me.getFamilyId(), me.getId());
     }
 
     @GetMapping("/{id}")

@@ -40,6 +40,8 @@ export const SORTS = [
   { value: 'new', label: 'Newest added', compare: (a, b) => (b.createdAt || '').localeCompare(a.createdAt || '') || byTitle(a, b) },
   // Never-planned recipes count as the least recent
   { value: 'stale', label: 'Not made lately', compare: (a, b) => (a.lastPlanned || '').localeCompare(b.lastPlanned || '') || byTitle(a, b) },
+  // Your family's rating where it has one, else everyone's; unrated last
+  { value: 'rated', label: 'Top rated', compare: (a, b) => nullsLast(a.familyRating ?? a.rating, b.familyRating ?? b.rating, (x, y) => y - x) || byTitle(a, b) },
   { value: 'popular', label: 'Most planned', compare: (a, b) => (b.timesPlanned || 0) - (a.timesPlanned || 0) || byTitle(a, b) },
 ]
 

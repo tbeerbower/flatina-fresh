@@ -406,3 +406,18 @@ button:disabled[aria-busy='true'] { opacity: 0.8; }
 .day-picks input:checked + span { background: var(--pink); border-color: var(--pink); color: #fff; }
 .day-picks input:focus-visible + span { outline: 2px solid var(--pink-dark); outline-offset: 2px; }
 fieldset.day-picks { border: none; padding: 0; margin: 0 0 0.8rem; min-inline-size: 0; }
+
+/* Star ratings */
+.stars { display: inline-flex; gap: 0.05em; line-height: 1; vertical-align: -0.1em; }
+.stars .star { position: relative; display: inline-block; color: #e8d4df; }
+.stars .star-fg { position: absolute; left: 0; top: 0; overflow: hidden; color: #f2a516; white-space: nowrap; }
+.stars.editable .star { background: none; border: none; padding: 0 0.05em; cursor: pointer; font-size: inherit; min-height: 0; }
+.stars.editable .star:hover, .stars.editable .star:focus-visible { transform: scale(1.15); }
+.stars.editable .star .star-fg { left: 0.05em; }
+.rating-line { display: inline-flex; align-items: center; gap: 0.4rem; }
+.ratings-section .my-rating { display: flex; flex-direction: column; gap: 0.6rem; }
+.ratings-section .rating-list { list-style: none; padding: 0; margin: 0.75rem 0 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.ratings-section .rating-list li { border-top: 1px solid var(--line); padding-top: 0.6rem; }
+.ratings-section .rating-list .who { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.ratings-section .rating-list .comment { margin-top: 0.25rem; white-space: pre-line; }
+.star-inline { color: #f2a516; }

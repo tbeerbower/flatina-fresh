@@ -14,6 +14,13 @@ const coverId = computed(() => props.recipe.coverImageId)
 const recipeId = computed(() => props.recipe.recipeId || props.recipe.id)
 const title = computed(() => props.recipe.recipeTitle || props.recipe.title)
 const subtitle = computed(() => props.recipe.recipeSubtitle ?? props.recipe.subtitle)
+const ratingText = computed(() => Number(props.recipe.rating).toFixed(1))
+const ratingTitle = computed(() => {
+  const r = props.recipe
+  const parts = [`${ratingText.value} from ${r.ratingCount} rating${r.ratingCount === 1 ? '' : 's'}`]
+  if (r.myRating) parts.push(`you gave it ${r.myRating}`)
+  return parts.join('; ')
+})
 </script>
 
 <template>
@@ -30,6 +37,7 @@ const subtitle = computed(() => props.recipe.recipeSubtitle ?? props.recipe.subt
         <div class="small muted meta">
           <span v-if="recipe.totalMinutes">⏱ {{ recipe.totalMinutes }} min</span>
           <span v-if="recipe.calories">🔥 {{ recipe.calories }} cal</span>
+          <span v-if="recipe.ratingCount" :title="ratingTitle"><span class="star-inline">★</span> {{ ratingText }}</span>
         </div>
       </div>
     </component>

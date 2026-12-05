@@ -1,6 +1,8 @@
 package org.beerbower.flatinafresh.recipe;
 
 import lombok.RequiredArgsConstructor;
+import org.beerbower.flatinafresh.rating.RatingService;
+import org.beerbower.flatinafresh.rating.RatingService.Average;
 import org.beerbower.flatinafresh.recipe.RecipeDtos.IngredientDto;
 import org.beerbower.flatinafresh.recipe.RecipeDtos.RecipeDto;
 import org.beerbower.flatinafresh.recipe.RecipeDtos.RecipeSummaryDto;
@@ -20,10 +22,11 @@ import java.util.Map;
 public class RecipeService {
     private final RecipeRepository recipes;
     private final RecipeImageRepository images;
+    private final RatingService ratings;
 
     @Transactional(readOnly = true)
     /** Recipes are shared by everyone; how often and when they were last planned is per family. */
-    public List<RecipeSummaryDto> list(String query, Long familyId) {
+    public List<RecipeSummaryDto> list(String query, Long familyId, Long userId) {
         String q = StringUtils.hasText(query) ? query.trim() : null;
         List<Recipe> found = q == null ? recipes.findAllOrderByTitle() : recipes.search(q);
 
@@ -38,13 +41,21 @@ public class RecipeService {
             planStats.put((Long) row[0], row);
         }
 
+        Map<Long, Average> overall = ratings.averages();
+        Map<Long, Average> family = ratings.familyAverages(familyId);
+        Map<Long, Integer> mine = ratings.starsByUser(userId);
+
         return found.stream().map(r -> {
             Object[] stats = planStats.get(r.getId());
+            Average all = overall.get(r.getId());
+            Average ours = family.get(r.getId());
             return new RecipeSummaryDto(r.getId(), r.getTitle(), r.getSubtitle(), r.getDescription(),
                     r.getPrepMinutes(), r.getTotalMinutes(), r.getCalories(), r.getProtein(), r.getTags(),
                     ingredientNames.getOrDefault(r.getId(), List.of()), covers.get(r.getId()), r.getCreatedAt(),
                     stats == null ? 0 : ((Number) stats[1]).longValue(),
-                    stats == null ? null : (LocalDate) stats[2]);
+                    stats == null ? null : (LocalDate) stats[2],
+                    all == null ? null : all.stars(), all == null ? 0 : all.count(),
+                    ours == null ? null : ours.stars(), mine.get(r.getId()));
         }).toList();
     }
 

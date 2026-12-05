@@ -6,6 +6,7 @@ import { formatAmount } from '../format'
 import { addDays, weekLabel, weekStart } from '../dates'
 import AuthImage from '../components/AuthImage.vue'
 import LoadingState from '../components/LoadingState.vue'
+import StarRating from '../components/StarRating.vue'
 import { proteinInfo } from '../recipes'
 
 const props = defineProps({ id: { type: String, required: true } })
@@ -19,6 +20,11 @@ const planWeek = ref(thisMonday)
 const planServings = ref(2)
 const planned = ref('')
 const zoomed = ref(null)
+const ratings = ref(null)
+const myStars = ref(null)
+const myComment = ref('')
+const savingRating = ref(false)
+const ratingSaved = ref('')
 
 const protein = computed(() => recipe.value && proteinInfo(recipe.value.protein))
 const boxItems = computed(() => (recipe.value ? recipe.value.ingredients.filter((i) => !i.pantry) : []))
@@ -29,14 +35,65 @@ function amount(i) {
   return formatAmount(servings.value === 4 ? i.quantity4 : i.quantity2, i.unit)
 }
 
+const others = computed(() => (ratings.value ? ratings.value.ratings.filter((r) => !r.mine) : []))
+const ratingChanged = computed(() => {
+  const mine = ratings.value && ratings.value.mine
+  return myStars.value !== (mine ? mine.stars : null) || (myComment.value || '').trim() !== ((mine && mine.comment) || '')
+})
+
+function showRatings(data) {
+  ratings.value = data
+  myStars.value = data.mine ? data.mine.stars : null
+  myComment.value = data.mine && data.mine.comment ? data.mine.comment : ''
+}
+
+function stars(value) {
+  return Number(value).toFixed(1)
+}
+
+function plural(n, word) {
+  return `${n} ${word}${n === 1 ? '' : 's'}`
+}
+
+function when(timestamp) {
+  return timestamp ? new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : ''
+}
+
 onMounted(async () => {
   try {
-    const { data } = await api.get(`/api/recipes/${props.id}`)
-    recipe.value = data
+    const [r, rt] = await Promise.all([api.get(`/api/recipes/${props.id}`), api.get(`/api/recipes/${props.id}/ratings`)])
+    recipe.value = r.data
+    showRatings(rt.data)
   } catch (e) {
     error.value = errorMessage(e)
   }
 })
+
+async function saveRating() {
+  if (!myStars.value) return
+  savingRating.value = true
+  ratingSaved.value = ''
+  try {
+    const { data } = await api.put(`/api/recipes/${props.id}/ratings/mine`, { stars: myStars.value, comment: myComment.value })
+    showRatings(data)
+    ratingSaved.value = 'Saved.'
+  } catch (e) {
+    error.value = errorMessage(e)
+  } finally {
+    savingRating.value = false
+  }
+}
+
+async function removeRating() {
+  if (!window.confirm('Remove your rating and comment?')) return
+  try {
+    const { data } = await api.delete(`/api/recipes/${props.id}/ratings/mine`)
+    showRatings(data)
+    ratingSaved.value = ''
+  } catch (e) {
+    error.value = errorMessage(e)
+  }
+}
 
 async function addToPlan() {
   planned.value = ''
@@ -79,6 +136,11 @@ async function zoom(imageId) {
           <span v-if="recipe.calories">{{ recipe.calories }} calories</span>
         </div>
         <div v-if="protein" class="small" style="margin-top: 0.3rem">{{ protein.icon }} {{ protein.label }}</div>
+        <a v-if="ratings && ratings.count" href="#ratings" class="rating-line small" style="margin-top: 0.3rem; color: inherit; text-decoration: none">
+          <StarRating :model-value="ratings.average" />
+          <strong>{{ stars(ratings.average) }}</strong>
+          <span class="muted">({{ plural(ratings.count, 'rating') }}<template v-if="ratings.familyCount && ratings.familyCount < ratings.count"> · your family {{ stars(ratings.familyAverage) }}</template>)</span>
+        </a>
         <div v-if="recipe.tags" style="margin-top: 0.4rem">
           <span v-for="t in recipe.tags.split(',')" :key="t" class="pill">{{ t.trim() }}</span>
         </div>
@@ -149,6 +211,37 @@ async function zoom(imageId) {
         <li v-for="(n, idx) in noteLines" :key="idx">{{ n }}</li>
       </ul>
     </template>
+
+    <section v-if="ratings" id="ratings" class="ratings-section no-print">
+      <h2>Ratings &amp; comments</h2>
+      <div class="card my-rating">
+        <div class="rating-line">
+          <strong>{{ ratings.mine ? 'Your rating' : 'Rate this recipe' }}</strong>
+          <StarRating v-model="myStars" editable size="1.9rem" />
+        </div>
+        <textarea v-model="myComment" maxlength="2000" rows="3" placeholder="How did it turn out? Anything you'd change next time? (optional)" aria-label="Your comment"></textarea>
+        <div class="actions">
+          <button class="primary" :disabled="!myStars || savingRating || !ratingChanged" @click="saveRating">
+            {{ ratings.mine ? 'Update rating' : 'Save rating' }}
+          </button>
+          <button v-if="ratings.mine" class="link small" @click="removeRating">Remove my rating</button>
+          <span v-if="!myStars" class="muted small">Pick 1 to 5 stars.</span>
+          <span v-else-if="ratingSaved && !ratingChanged" class="muted small">{{ ratingSaved }}</span>
+        </div>
+        <p class="small muted" style="margin: 0">Higher-rated recipes are more likely to come up when meals are picked for you.</p>
+      </div>
+      <ul v-if="others.length" class="rating-list">
+        <li v-for="r in others" :key="r.userId">
+          <div class="who">
+            <strong>{{ r.name }}</strong>
+            <StarRating :model-value="r.stars" size="0.9rem" />
+            <span class="muted small">{{ when(r.updatedAt) }}</span>
+          </div>
+          <div v-if="r.comment" class="comment">{{ r.comment }}</div>
+        </li>
+      </ul>
+      <p v-else-if="!ratings.mine" class="muted small">No one has rated this yet.</p>
+    </section>
   </div>
   <div v-if="zoomed" class="lightbox" @click="zoomed = null"><img :src="zoomed" alt="" /></div>
 </template>
