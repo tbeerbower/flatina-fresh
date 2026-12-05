@@ -86,8 +86,13 @@ class GoogleSignInTest {
                         .content("{\"email\":\"host@example.com\",\"username\":\"Host\",\"password\":\"host-password\"}"))
                 .andExpect(status().isCreated());
         String host = token(passwordLogin("host@example.com", "host-password").andExpect(status().isOk()));
-        String link = "/api/invites/" + json.readTree(mvc.perform(post("/api/family/invites")
-                        .header("Authorization", "Bearer " + host))
+        mvc.perform(post("/api/family").header("Authorization", "Bearer " + host)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Host's family\"}"))
+                .andExpect(status().isCreated());
+        // Invited at another address: the link still works for whoever it was sent to
+        String link = "/api/invites/" + json.readTree(mvc.perform(post("/api/invitations")
+                        .header("Authorization", "Bearer " + host).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"gale@work.example.com\",\"family\":true}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("token").asText();
 
         // Someone who already has an account is sent to sign in instead; the link stays good

@@ -11,4 +11,16 @@ public interface FamilyInviteRepository extends JpaRepository<FamilyInvite, Long
 
     List<FamilyInvite> findByFamilyIdAndUsedAtIsNullAndExpiresAtAfterOrderByCreatedAt(Long familyId,
                                                                                         LocalDateTime now);
+
+    /** Open invites someone sent. */
+    List<FamilyInvite> findByCreatedByAndUsedAtIsNullAndExpiresAtAfterOrderByCreatedAt(Long createdBy, LocalDateTime now);
+
+    /** Open invites addressed to an email (lowercased). */
+    List<FamilyInvite> findByEmailAndUsedAtIsNullAndExpiresAtAfterOrderByCreatedAt(String email, LocalDateTime now);
+
+    /** Unused invites someone sent, expired or not. */
+    List<FamilyInvite> findByCreatedByAndUsedAtIsNull(Long createdBy);
+
+    /** How many invites someone made since a time, for the daily limit. */
+    long countByCreatedByAndCreatedAtAfter(Long createdBy, LocalDateTime since);
 }

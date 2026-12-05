@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { api, errorMessage } from '../api'
+import { api, auth, errorMessage } from '../api'
 import AuthImage from '../components/AuthImage.vue'
 import LoadingState from '../components/LoadingState.vue'
 import Spinner from '../components/Spinner.vue'
@@ -17,12 +17,20 @@ const recipe = ref({
   title: '', subtitle: '', description: '', source: 'HelloFresh',
   prepMinutes: null, totalMinutes: null, calories: null, protein: null,
   tags: '', equipment: '', notes: '', ingredients: [], steps: [], imageIds: [],
+  visibility: auth.user && auth.user.admin ? 'GLOBAL' : 'PRIVATE',
 })
+// Who a new recipe is for; after that it is shared more widely from the recipe page
+const inFamily = ref(false)
 
 onMounted(async () => {
   if (!props.id) {
     addIngredient()
     addStep()
+    try {
+      inFamily.value = !(await api.get('/api/family', { quiet: true })).data.independent
+    } catch {
+      // the choice just won't offer the family
+    }
     return
   }
   try {
@@ -94,6 +102,14 @@ async function save() {
   <LoadingState v-if="loadingRecipe" text="Loading recipe…" />
   <template v-else>
     <div class="card">
+      <div v-if="!id" class="field">
+        <label for="visibility">Who can see it</label>
+        <select id="visibility" v-model="recipe.visibility">
+          <option value="PRIVATE">Just me</option>
+          <option v-if="inFamily" value="FAMILY">My family (anyone in it can change it)</option>
+          <option value="GLOBAL">{{ auth.user && auth.user.admin ? 'Everyone' : 'Everyone, once an app admin approves it (just me until then)' }}</option>
+        </select>
+      </div>
       <div class="field"><label>Title</label><input v-model="recipe.title" required /></div>
       <div class="field"><label>Subtitle</label><input v-model="recipe.subtitle" placeholder="with …" /></div>
       <div class="field"><label>Description</label><textarea v-model="recipe.description" rows="2"></textarea></div>

@@ -47,7 +47,10 @@ export async function login(email, password) {
 
 let configPromise = null
 
-/** What the sign-in page offers, e.g. { googleClientId } (null when Google sign-in is off). Fetched once. */
+/**
+ * What the sign-in page offers: { googleClientId } (null when Google sign-in is off) and { openSignup } (anyone may
+ * make an account). Fetched once.
+ */
 export function authConfig() {
   if (!configPromise) {
     configPromise = api.get('/api/auth/config', { quiet: true }).then((r) => r.data).catch((e) => {
@@ -72,13 +75,19 @@ export async function updateProfile(changes) {
   return data
 }
 
-/** Creates an account from a family invite link and signs it in. */
+/** Makes an account from the sign-in page (only while an app admin has open sign-up on) and signs it in. */
+export async function signup(account) {
+  const { data } = await api.post('/api/auth/signup', account)
+  setSession(data)
+}
+
+/** Creates an account from an invite link (in the inviting family, or with no family) and signs it in. */
 export async function acceptInvite(token, account) {
   const { data } = await api.post(`/api/invites/${encodeURIComponent(token)}/accept`, account)
   setSession(data)
 }
 
-/** Creates an account from a family invite link with Google (its email, no password) and signs it in. */
+/** Creates an account from an invite link with Google (its email, no password) and signs it in. */
 export async function acceptInviteWithGoogle(token, credential, username) {
   const { data } = await api.post(`/api/invites/${encodeURIComponent(token)}/accept-google`, { credential, username })
   setSession(data)

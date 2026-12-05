@@ -5,6 +5,7 @@ import org.beerbower.flatinafresh.recipe.RecipeDtos.IngredientDto;
 import org.beerbower.flatinafresh.recipe.RecipeDtos.RecipeDto;
 import org.beerbower.flatinafresh.recipe.RecipeDtos.StepDto;
 import org.beerbower.flatinafresh.recipe.RecipeService;
+import org.beerbower.flatinafresh.user.AppUser;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -25,7 +26,8 @@ public class ScanService {
     private final RecipeService recipeService;
     private final ScanProperties properties;
 
-    public RecipeDto scan(List<MultipartFile> files) {
+    /** The new recipe is private to {@code me} (or global, for an app admin) until they share it. */
+    public RecipeDto scan(List<MultipartFile> files, AppUser me) {
         List<MultipartFile> images = files == null ? List.of() : files.stream().filter(f -> !f.isEmpty()).toList();
         if (images.isEmpty()) {
             throw new InvalidScanException("Upload at least one image of the recipe card.");
@@ -48,11 +50,11 @@ public class ScanService {
         }
 
         ScannedRecipe scanned = reader.read(forModel);
-        RecipeDto created = recipeService.create(toRecipe(scanned));
+        RecipeDto created = recipeService.create(toRecipe(scanned), me);
         for (int i = 0; i < forStorage.size(); i++) {
             recipeService.addImage(created.id(), i, "image/jpeg", forStorage.get(i));
         }
-        return recipeService.get(created.id());
+        return recipeService.get(created.id(), me);
     }
 
     static RecipeDto toRecipe(ScannedRecipe s) {
@@ -66,9 +68,8 @@ public class ScanService {
                 .map(st -> new StepDto(null, st.title(), st.instructions()))
                 .toList();
         String title = s.title() == null || s.title().isBlank() ? "Untitled recipe" : s.title().trim();
-        return new RecipeDto(null, title, s.subtitle(), s.description(), "HelloFresh", s.prepMinutes(),
-                s.totalMinutes(), s.calories(), null, join(s.tags()), join(s.equipment()), s.notes(), ingredients, steps,
-                List.of());
+        return RecipeDto.content(null, title, s.subtitle(), s.description(), "HelloFresh", s.prepMinutes(),
+                s.totalMinutes(), s.calories(), null, join(s.tags()), join(s.equipment()), s.notes(), ingredients, steps);
     }
 
     private static IngredientDto toIngredient(ScannedRecipe.Item i, boolean pantry) {

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  CALORIE_OPTIONS, PROTEINS, SORTS, TIME_OPTIONS, activeFilterCount, allIngredients, emptyFilters,
+  CALORIE_OPTIONS, PROTEINS, SORTS, TIME_OPTIONS, WHOSE_OPTIONS, activeFilterCount, allIngredients, emptyFilters,
   filterRecipes, filtersFromQuery, filtersToQuery, styleTags,
 } from '../recipes'
 
@@ -23,6 +23,8 @@ const proteins = computed(() => {
   const present = new Set(props.recipes.map((r) => r.protein))
   return PROTEINS.filter((p) => present.has(p.value))
 })
+// Only worth offering once there are family or private recipes beside everyone's
+const mixed = computed(() => props.recipes.some((r) => r.visibility && r.visibility !== 'GLOBAL'))
 const tags = computed(() => styleTags(props.recipes).slice(0, 14))
 const ingredients = computed(() => allIngredients(props.recipes))
 const results = computed(() => filterRecipes(props.recipes, filters.value))
@@ -41,7 +43,7 @@ function clear() {
 watch(
   filters,
   (f) => {
-    const keep = Object.fromEntries(Object.entries(route.query).filter(([k]) => !['q', 'protein', 'tag', 'with', 'without', 'cal', 'time', 'sort'].includes(k)))
+    const keep = Object.fromEntries(Object.entries(route.query).filter(([k]) => !['q', 'protein', 'tag', 'with', 'without', 'cal', 'time', 'whose', 'sort'].includes(k)))
     router.replace({ query: { ...keep, ...filtersToQuery(f) } })
   },
   { deep: true },
@@ -82,6 +84,9 @@ defineExpose({ results })
         </button>
       </div>
       <div class="filter-row">
+        <select v-if="mixed || filters.whose" v-model="filters.whose" class="auto" aria-label="Whose recipes">
+          <option v-for="o in WHOSE_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
+        </select>
         <select v-model="filters.maxCal" class="auto" aria-label="Calories">
           <option v-for="o in CALORIE_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
         </select>

@@ -19,9 +19,20 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
     @Query("select r from Recipe r order by lower(r.title)")
     List<Recipe> findAllOrderByTitle();
 
-    boolean existsByTitleIgnoreCase(String title);
+    boolean existsByTitleIgnoreCaseAndVisibility(String title, String visibility);
 
     List<Recipe> findByProteinIsNull();
+
+    List<Recipe> findByFamilyId(Long familyId);
+
+    List<Recipe> findByOwnerIdAndVisibility(Long ownerId, String visibility);
+
+    /** Recipes someone asked to make global, oldest request first. */
+    List<Recipe> findByGlobalRequestedAtIsNotNullOrderByGlobalRequestedAt();
+
+    /** Ids of the recipes on a family's meal plan (any week). */
+    @Query("select distinct e.recipe.id from MealPlanEntry e where e.familyId = ?1")
+    List<Long> findPlannedRecipeIds(Long familyId);
 
     /** [recipeId, name] of every non-pantry ingredient, in card order. */
     @Query("select i.recipe.id, i.name from RecipeIngredient i where i.pantry = false order by i.recipe.id, i.position")

@@ -31,7 +31,10 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/api/auth/login", "/api/auth/config", "/api/auth/google", "/actuator/health", "/error").permitAll()
+                        .requestMatchers("/api/auth/login", "/api/auth/config", "/api/auth/google", "/api/auth/signup",
+                                "/actuator/health", "/error").permitAll()
+                        // Accepting a family invite into an existing account, or turning one down, needs a sign-in
+                        .requestMatchers(HttpMethod.POST, "/api/invites/*/join", "/api/invites/*/decline").authenticated()
                         .requestMatchers("/api/invites/**").permitAll()
                         // Checks its own X-Job-Token header
                         .requestMatchers(HttpMethod.POST, "/api/jobs/**").permitAll()

@@ -8,7 +8,6 @@ import lombok.RequiredArgsConstructor;
 import org.beerbower.flatinafresh.family.FamilyService;
 import org.beerbower.flatinafresh.recipe.NotFoundException;
 import org.beerbower.flatinafresh.recipe.Recipe;
-import org.beerbower.flatinafresh.recipe.RecipeRepository;
 import org.beerbower.flatinafresh.recipe.RecipeService;
 import org.beerbower.flatinafresh.week.WeekService;
 import org.beerbower.flatinafresh.week.WeekStatusDto;
@@ -33,7 +32,6 @@ import java.util.List;
 @RequiredArgsConstructor
 public class MealPlanController {
     private final MealPlanRepository entries;
-    private final RecipeRepository recipes;
     private final RecipeService recipeService;
     private final FamilyService familyService;
     private final WeekService weekService;
@@ -102,10 +100,10 @@ public class MealPlanController {
         }
         checkEditable(request.date());
         MealPlanEntry entry = new MealPlanEntry();
-        entry.setFamilyId(familyService.currentFamilyId(authentication));
+        var me = familyService.currentUser(authentication);
+        entry.setFamilyId(me.getFamilyId());
         entry.setPlanDate(request.date());
-        entry.setRecipe(recipes.findById(request.recipeId())
-                .orElseThrow(() -> new NotFoundException("Recipe not found")));
+        entry.setRecipe(recipeService.requireVisible(request.recipeId(), me));
         entry.setServings(request.servings() == null ? 2 : request.servings());
         return EntryDto.of(entries.save(entry), recipeService.coverImageIds());
     }
@@ -122,8 +120,7 @@ public class MealPlanController {
             entry.setServings(request.servings());
         }
         if (request.recipeId() != null && !request.recipeId().equals(entry.getRecipe().getId())) {
-            entry.setRecipe(recipes.findById(request.recipeId())
-                    .orElseThrow(() -> new NotFoundException("Recipe not found")));
+            entry.setRecipe(recipeService.requireVisible(request.recipeId(), familyService.currentUser(authentication)));
         }
         return EntryDto.of(entry, recipeService.coverImageIds());
     }

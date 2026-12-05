@@ -421,3 +421,10 @@ fieldset.day-picks { border: none; padding: 0; margin: 0 0 0.8rem; min-inline-si
 .ratings-section .rating-list .who { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .ratings-section .rating-list .comment { margin-top: 0.25rem; white-space: pre-line; }
 .star-inline { color: #f2a516; }
+
+/* Membership: invite kind, visibility badges */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.invite-kind { border: 0; padding: 0; margin: 0 0 0.6rem; display: grid; gap: 0.35rem; }
+.visibility-badge { position: absolute; bottom: 0.5rem; left: 0.5rem; font-size: 0.75rem; font-weight: 600; padding: 0.15rem 0.5rem; border-radius: 999px; background: rgba(255, 255, 255, 0.92); color: var(--ink); }
+.share-box { margin-top: 1rem; }
+.share-box .actions { margin-top: 0.5rem; }

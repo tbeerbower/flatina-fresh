@@ -45,8 +45,16 @@ export const SORTS = [
   { value: 'popular', label: 'Most planned', compare: (a, b) => (b.timesPlanned || 0) - (a.timesPlanned || 0) || byTitle(a, b) },
 ]
 
+/** Whose recipes to show: everyone's (global), the family's, or your own private ones. */
+export const WHOSE_OPTIONS = [
+  { value: '', label: 'All recipes' },
+  { value: 'GLOBAL', label: '🌎 Everyone\'s' },
+  { value: 'FAMILY', label: '👪 Family' },
+  { value: 'PRIVATE', label: '🔒 Just mine' },
+]
+
 export function emptyFilters() {
-  return { q: '', proteins: [], tags: [], withIng: '', withoutIng: '', maxCal: '', maxTime: '', sort: 'title' }
+  return { q: '', proteins: [], tags: [], withIng: '', withoutIng: '', maxCal: '', maxTime: '', whose: '', sort: 'title' }
 }
 
 export function splitTags(tags) {
@@ -86,6 +94,7 @@ export function filterRecipes(recipes, f) {
   const sort = (SORTS.find((s) => s.value === f.sort) || SORTS[0]).compare
   return recipes
     .filter((r) => {
+      if (f.whose && r.visibility !== f.whose) return false
       if (f.proteins.length && !f.proteins.includes(r.protein)) return false
       if (f.tags.length) {
         const tags = splitTags(r.tags)
@@ -102,7 +111,7 @@ export function filterRecipes(recipes, f) {
 }
 
 export function activeFilterCount(f) {
-  return f.proteins.length + f.tags.length + [f.q, f.withIng, f.withoutIng, f.maxCal, f.maxTime].filter((v) => v && v.trim()).length
+  return f.proteins.length + f.tags.length + [f.q, f.withIng, f.withoutIng, f.maxCal, f.maxTime, f.whose].filter((v) => v && v.trim()).length
 }
 
 /** Filters <-> route query, so Back from a recipe returns to the same filtered list. */
@@ -116,6 +125,7 @@ export function filtersFromQuery(query) {
   f.withoutIng = query.without || ''
   f.maxCal = query.cal || ''
   f.maxTime = query.time || ''
+  f.whose = query.whose || ''
   f.sort = query.sort || 'title'
   return f
 }
@@ -129,6 +139,7 @@ export function filtersToQuery(f) {
     without: f.withoutIng || undefined,
     cal: f.maxCal || undefined,
     time: f.maxTime || undefined,
+    whose: f.whose || undefined,
     sort: f.sort !== 'title' ? f.sort : undefined,
   }
   return Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined))

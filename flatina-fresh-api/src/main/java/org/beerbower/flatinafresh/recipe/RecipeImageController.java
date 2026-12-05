@@ -1,6 +1,8 @@
 package org.beerbower.flatinafresh.recipe;
 
 import lombok.RequiredArgsConstructor;
+import org.beerbower.flatinafresh.family.FamilyService;
+import org.springframework.security.core.Authentication;
 import org.beerbower.flatinafresh.scan.ImageProcessor;
 import org.beerbower.flatinafresh.scan.ScanProperties;
 import org.springframework.http.HttpStatus;
@@ -18,13 +20,15 @@ import java.util.List;
 @RequiredArgsConstructor
 public class RecipeImageController {
     private final RecipeService service;
+    private final FamilyService familyService;
     private final ImageProcessor imageProcessor;
     private final ScanProperties scanProperties;
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
-    public List<Long> upload(@PathVariable Long id, @RequestParam("images") List<MultipartFile> files)
-            throws IOException {
+    public List<Long> upload(@PathVariable Long id, @RequestParam("images") List<MultipartFile> files,
+                             Authentication authentication) throws IOException {
+        service.requireEditable(id, familyService.currentUser(authentication));
         List<Long> ids = new ArrayList<>();
         for (MultipartFile file : files) {
             if (file.isEmpty()) {
@@ -39,7 +43,8 @@ public class RecipeImageController {
 
     @DeleteMapping("/{imageId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable Long id, @PathVariable Long imageId) {
+    public void delete(@PathVariable Long id, @PathVariable Long imageId, Authentication authentication) {
+        service.requireEditable(id, familyService.currentUser(authentication));
         service.deleteImage(id, imageId);
     }
 }

@@ -13,6 +13,10 @@ import java.util.List;
 @Getter
 @Setter
 public class Recipe {
+    public static final String GLOBAL = "GLOBAL";
+    public static final String FAMILY = "FAMILY";
+    public static final String PRIVATE = "PRIVATE";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -28,6 +32,15 @@ public class Recipe {
     private String tags;
     private String equipment;
     private String notes;
+    /** {@link #GLOBAL}, {@link #FAMILY} (only {@link #familyId}'s members) or {@link #PRIVATE} (only the owner). */
+    private String visibility = PRIVATE;
+    /** Who added it; null for recipes from before owners were kept, or whose owner's account is gone. */
+    private Long ownerId;
+    /** The family a FAMILY recipe belongs to. */
+    private Long familyId;
+    /** Set while someone asks for the recipe to go global, until an app admin approves or declines. */
+    private LocalDateTime globalRequestedAt;
+    private Long globalRequestedBy;
     private LocalDateTime createdAt = LocalDateTime.now();
     private LocalDateTime updatedAt = LocalDateTime.now();
 
