@@ -34,4 +34,21 @@ router.beforeEach((to) => {
   return true
 })
 
+// After a deploy, a page opened earlier still asks for the old build's files, which are gone (404).
+// Load the new version of the page instead of leaving the old one stuck. Once per minute, to avoid a reload loop.
+const RELOADED_AT = 'flatina-reloaded-at'
+function reloadForNewVersion(path) {
+  const last = Number(sessionStorage.getItem(RELOADED_AT) || 0)
+  if (Date.now() - last < 60_000) return false
+  sessionStorage.setItem(RELOADED_AT, String(Date.now()))
+  window.location.assign(path || window.location.href)
+  return true
+}
+const isStaleChunk = (e) => /dynamically imported module|Importing a module script failed|Failed to fetch|error loading dynamically/i
+  .test(String(e && e.message))
+
+router.onError((error, to) => {
+  if (isStaleChunk(error)) reloadForNewVersion(to && to.fullPath)
+})
+
 export default router
